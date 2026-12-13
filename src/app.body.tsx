@@ -129,19 +129,19 @@ const SLIDES: Slide[] = [
   },
 ];
 
-// Positions (px sur une maquette de 390 de large, centre de l'élément) — stage 390 x 300
+// Composition irrégulière sur le plateau 390 × 300 : profondeurs et hauteurs décalées.
 type Pos = { x: number; y: number; w: number; rot: number; front: boolean; dur: number; delay: number };
 const POS: Pos[] = [
-  { x: 134, y: 40, w: 50, rot: -12, front: false, dur: 4.2, delay: -0.4 },
-  { x: 254, y: 30, w: 47, rot: 18, front: false, dur: 3.6, delay: -1.7 },
-  { x: 84, y: 84, w: 40, rot: -20, front: false, dur: 4.8, delay: -2.6 },
-  { x: 286, y: 84, w: 41, rot: 35, front: false, dur: 3.9, delay: -0.9 },
-  { x: 80, y: 138, w: 38, rot: -35, front: false, dur: 4.4, delay: -3.1 },
-  { x: 312, y: 130, w: 47, rot: 8, front: true, dur: 3.4, delay: -2.0 },
-  { x: 88, y: 192, w: 49, rot: -5, front: true, dur: 4.6, delay: -1.2 },
-  { x: 300, y: 184, w: 41, rot: 25, front: true, dur: 3.8, delay: -3.5 },
-  { x: 96, y: 256, w: 45, rot: 15, front: true, dur: 4.1, delay: -0.2 },
-  { x: 298, y: 246, w: 47, rot: -10, front: true, dur: 5.0, delay: -2.3 },
+  { x: 113, y: 22, w: 42, rot: -22, front: false, dur: 4.2, delay: -0.4 },
+  { x: 257, y: 5, w: 33, rot: 28, front: false, dur: 3.6, delay: -1.7 },
+  { x: 47, y: 70, w: 32, rot: -37, front: false, dur: 4.8, delay: -2.6 },
+  { x: 326, y: 42, w: 43, rot: 42, front: false, dur: 3.9, delay: -0.9 },
+  { x: 75, y: 145, w: 45, rot: -11, front: false, dur: 4.4, delay: -3.1 },
+  { x: 353, y: 110, w: 30, rot: 17, front: true, dur: 3.4, delay: -2.0 },
+  { x: 40, y: 212, w: 41, rot: 13, front: true, dur: 4.6, delay: -1.2 },
+  { x: 317, y: 171, w: 49, rot: -27, front: true, dur: 3.8, delay: -3.5 },
+  { x: 92, y: 256, w: 34, rot: 34, front: true, dur: 4.1, delay: -0.2 },
+  { x: 351, y: 248, w: 39, rot: -19, front: true, dur: 5.0, delay: -2.3 },
 ];
 
 const OPT_FORMAT = ["Petit pot", "Moyen", "Grand"];
@@ -591,15 +591,21 @@ export default function App() {
     </div>
   );
 
-  const ingNode=(s:Slide,p:Pos,i:number)=>(
+  const ingNode=(s:Slide,p:Pos,i:number)=>{
+    // A little variation per flavor, fixed through every render and swipe.
+    const n=SLIDES.indexOf(s);
+    const x=p.x+(n*13+i*7)%17-8;
+    const y=p.y+(n*7+i*13)%17-8;
+    return (
     <div key={i} className="bs-ingredient-layer" data-depth={(p.front?-53:37)*(1+(i%3)*.16)}>
-      <div className="bs-ing" style={{left:(p.x/390)*100+"%",top:(p.y/300)*100+"%",width:(p.w*s.ingScale/390)*100+"%",marginLeft:(-p.w*s.ingScale/2/390)*100+"%"}}>
+      <div className="bs-ing" style={{left:(x/390)*100+"%",top:(y/300)*100+"%",width:(p.w*s.ingScale/390)*100+"%",marginLeft:(-p.w*s.ingScale/2/390)*100+"%"}}>
         <div className="bs-floating" style={{"--bs-float-y":-(15+(i%4)*2)+"px","--bs-float-tilt":(i%2?9:-9)+"deg",animationDuration:(p.dur*.65)+"s",animationDelay:p.delay+"s"} as CSSProperties}>
           <img src={IMG[s.ing[i]]} alt="" style={{transform:"rotate(calc("+p.rot+"deg + var(--bs-garnish-tilt,0deg)))"}} draggable={false}/>
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
   const flavorScene=(s:Slide,side:number)=>(
     <article key={s.id} className="bs-scene" data-side={side} aria-hidden={side!==0} style={{"--bs-slot":side,color:s.ink} as CSSProperties}>
