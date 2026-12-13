@@ -42,3 +42,13 @@ test('recenter does not move the destination on screen, even for the wrap and a 
    assert.equal(before-d,after);assert.equal(after,0);
  }
 });
+test('the color wave covers the viewport at commit and is outside it before the gesture',async()=>{
+ const {glazeBox,glazePath,glazeEdge}=await import('../src/swipe.mjs');
+ for(let x=0;x<=glazeBox.width;x+=5){
+   assert(glazeEdge(0,x,21)<0);
+   assert(glazeEdge(1,x)>glazeBox.height);
+   let prior=glazeEdge(0,x);
+   for(let i=1;i<=100;i++){const y=glazeEdge(i/100,x);assert(y>=prior-.45);prior=y;}
+ }
+ assert.match(glazePath(.5),/^M0,0 L390,0 L390,[\d.]+/);
+});

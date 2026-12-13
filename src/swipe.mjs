@@ -27,4 +27,22 @@ export function glideStep(from,to,elapsed,duration){
  const t=Math.max(0,Math.min(1,elapsed/duration));
  return t===1?to:from+(to-from)*(1-(1-t)**3);
 }
-export function glideDuration(from,to){return Math.round(160+145*Math.abs(to-from));}
+export function glideDuration(from,to){return Math.round((to===0?145:325)+(to===0?110:260)*Math.abs(to-from));}
+
+
+// The color effect reads the belt's progress: it has no timer of its own.
+export const glazeBox=Object.freeze({width:390,height:900});
+export function glazeEdge(progress,x,extra=0){
+ const t=Math.max(0,Math.min(1,progress)), phase=t*Math.PI*1.35;
+ const a=glazeBox.width*.16;
+ const base=-a*1.6+t**1.25*(glazeBox.height+a*3.2);
+ const fine=Math.sin(x/glazeBox.width*Math.PI*11+phase*2.6);
+ return base+extra+a*(.52*Math.sin(x/glazeBox.width*Math.PI*3+phase)+.25*Math.sin(x/glazeBox.width*Math.PI*6.4-phase*1.7)+.1*fine);
+}
+export function glazePath(progress,extra=0){
+ const w=glazeBox.width;
+ const edge=x=>glazeEdge(progress,x,extra).toFixed(1);
+ let d="M0,0 L"+w+",0 L"+w+","+edge(w);
+ for(let x=w-5;x>=0;x-=5)d+=" L"+x+","+edge(x);
+ return d+" Z";
+}

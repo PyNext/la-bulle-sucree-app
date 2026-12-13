@@ -1,5 +1,5 @@
 import {flushSync} from "react-dom";
-import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration} from "./swipe.mjs";
+import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration,glazeBox,glazePath} from "./swipe.mjs";
 import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
 import type {Catalog,Item} from "./checkout";
 import {printPath,tagPath} from "./cupMark";
@@ -232,6 +232,9 @@ export default function App() {
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
+  const glazeRef=useRef<SVGSVGElement|null>(null);
+  const glazeMain=useRef<SVGPathElement|null>(null);
+  const glazeFoam=useRef<SVGPathElement|null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const dripDarkRef = useRef<SVGPathElement | null>(null);
   const dripBgRef = useRef("");
@@ -257,13 +260,30 @@ export default function App() {
 
   const progress=useRef(0);
   const slideFrame=useRef(0);
+  const selectedTarget=useRef<number|null>(null);
   const S=SLIDES[idx], B=S;
   const {ink,accent:acc,onAccent:onAcc}=S;
   const windows=windowFor(idx,SLIDES.length,override);
 
   const paintSlide=useCallback((value:number)=>{
     progress.current=value;
-    heroRef.current?.style.setProperty("--bs-swipe-x",(value*100)+"%");
+    const hero=heroRef.current,svg=glazeRef.current,main=glazeMain.current,foam=glazeFoam.current;
+    if(!hero)return;
+    hero.style.setProperty("--bs-swipe-x",(value*100)+"%");
+    hero.style.setProperty("--bs-swipe-progress",String(value));
+    const amount=Math.abs(value);
+    if(!svg||!main||!foam)return;
+    if(amount===0){
+      svg.style.visibility="hidden";
+      hero.style.removeProperty("--bs-panel-effect");
+      return;
+    }
+    const s=SLIDES[selectedTarget.current??wrapIndex(idxRef.current+(value<0?1:-1),SLIDES.length)];
+    main.setAttribute("fill",s.bg);foam.setAttribute("fill",s.accent);
+    main.setAttribute("d",glazePath(amount));
+    foam.setAttribute("d",glazePath(amount,21+13*Math.sin(Math.PI*amount)));
+    svg.style.visibility="visible";
+    hero.style.setProperty("--bs-panel-effect","blur("+(7*Math.sin(Math.PI*amount)).toFixed(2)+"px)");
   },[]);
   const glide=useCallback((destination:number,commit?:()=>void)=>{
     const hero=heroRef.current;
@@ -291,12 +311,14 @@ export default function App() {
       // A direct tap can pick any flavor; prepare that neighbor before moving the belt.
       flushSync(()=>setOverride({index:next,side}));
     }
+    selectedTarget.current=next;
     glide(-side,()=>{
       // Recenter only when the exact destination is fully visible. Reordering it and
       // resetting the belt happen together before the browser can paint another frame.
       idxRef.current=next;
       flushSync(()=>{setIdx(next);setOverride(null);});
       paintSlide(0);
+      selectedTarget.current=null;
     });
     return true;
   },[glide,paintSlide]);
@@ -564,7 +586,7 @@ export default function App() {
   );
 
   const ingNode=(s:Slide,p:Pos,i:number)=>(
-    <div key={i} className="bs-ingredient-layer">
+    <div key={i} className="bs-ingredient-layer" style={{"--bs-depth":(p.front?-15:11)*(1+(i%3)*.17)+"px"} as CSSProperties}>
       <div className="bs-ing" style={{left:(p.x/390)*100+"%",top:(p.y/300)*100+"%",width:(p.w*s.ingScale/390)*100+"%",marginLeft:(-p.w*s.ingScale/2/390)*100+"%"}}>
         <div className="bs-floating" style={{animation:LEV[i%4]+" "+p.dur+"s ease-in-out "+p.delay+"s infinite alternate"}}>
           <img src={IMG[s.ing[i]]} alt="" style={{transform:"rotate("+p.rot+"deg)"}} draggable={false}/>
@@ -574,7 +596,7 @@ export default function App() {
   );
 
   const flavorScene=(s:Slide,side:number)=>(
-    <article key={s.id} className="bs-scene" data-side={side} aria-hidden={side!==0} style={{"--bs-slot":side,backgroundColor:s.bg,color:s.ink} as CSSProperties}>
+    <article key={s.id} className="bs-scene" data-side={side} aria-hidden={side!==0} style={{"--bs-slot":side,color:s.ink} as CSSProperties}>
       <div className="bs-vig"/>
       {s.id==="oreo"&&<div className="bs-grain"/>}
       <div className="bs-scene-content">
@@ -611,6 +633,9 @@ export default function App() {
         </div>
 
         <div className="bs-hero" ref={heroRef} style={{backgroundColor:B.bg}}>
+          <svg className="bs-glaze" ref={glazeRef} aria-hidden="true" viewBox={"0 0 "+glazeBox.width+" "+glazeBox.height} preserveAspectRatio="none">
+            <path ref={glazeFoam} opacity=".35"/><path ref={glazeMain}/>
+          </svg>
           <div className="bs-scene-viewport">
             <div className="bs-scene-track">
               {windows.map((i,slot)=>flavorScene(SLIDES[i],slot-1))}
