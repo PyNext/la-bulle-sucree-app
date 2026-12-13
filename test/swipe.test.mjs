@@ -52,3 +52,13 @@ test('the color wave covers the viewport at commit and is outside it before the 
  }
  assert.match(glazePath(.5),/^M0,0 L390,0 L390,[\d.]+/);
 });
+test('ingredients arc independently and recenter without jumping on commit',async()=>{
+ const {ingredientPose}=await import('../src/swipe.mjs');
+ for(const direction of [-1,1]){
+  const front=ingredientPose(direction*.5,-53),back=ingredientPose(direction*.5,37);
+  assert(Math.abs(front.x-back.x)>40);
+  assert(front.y<-25&&back.y<-15);
+  assert(front.tilt*back.tilt<0);
+  assert.deepEqual(ingredientPose(direction-direction,-53),ingredientPose(0,-53));
+ }
+});

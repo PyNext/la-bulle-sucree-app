@@ -46,3 +46,10 @@ export function glazePath(progress,extra=0){
  for(let x=w-5;x>=0;x-=5)d+=" L"+x+","+edge(x);
  return d+" Z";
 }
+
+// Garnishes move independently of the pot, then settle at the neutral pose.
+export function ingredientPose(offset, depth){
+ const t=Math.max(-1,Math.min(1,offset));
+ const lift=Math.sin(Math.PI*Math.min(1,Math.abs(t)));
+ return {x:t*depth, y:-lift*Math.abs(depth)*.58, tilt:t*depth*.44};
+}

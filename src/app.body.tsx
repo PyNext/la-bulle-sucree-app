@@ -1,5 +1,5 @@
 import {flushSync} from "react-dom";
-import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration,glazeBox,glazePath} from "./swipe.mjs";
+import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration,glazeBox,glazePath,ingredientPose} from "./swipe.mjs";
 import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
 import type {Catalog,Item} from "./checkout";
 import {printPath,tagPath} from "./cupMark";
@@ -270,7 +270,13 @@ export default function App() {
     const hero=heroRef.current,svg=glazeRef.current,main=glazeMain.current,foam=glazeFoam.current;
     if(!hero)return;
     hero.style.setProperty("--bs-swipe-x",(value*100)+"%");
-    hero.style.setProperty("--bs-swipe-progress",String(value));
+    for(const layer of hero.querySelectorAll<HTMLElement>(".bs-ingredient-layer")){
+      const side=Number(layer.closest<HTMLElement>(".bs-scene")?.dataset.side??0);
+      if(Math.abs(side+value)>1&&value!==0)continue;
+      const {x,y,tilt}=ingredientPose(side+value,Number(layer.dataset.depth));
+      layer.style.transform=value===0?"":`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
+      layer.style.setProperty("--bs-garnish-tilt",value===0?"0deg":tilt.toFixed(2)+"deg");
+    }
     const amount=Math.abs(value);
     if(!svg||!main||!foam)return;
     if(amount===0){
@@ -586,10 +592,10 @@ export default function App() {
   );
 
   const ingNode=(s:Slide,p:Pos,i:number)=>(
-    <div key={i} className="bs-ingredient-layer" style={{"--bs-depth":(p.front?-15:11)*(1+(i%3)*.17)+"px"} as CSSProperties}>
+    <div key={i} className="bs-ingredient-layer" data-depth={(p.front?-53:37)*(1+(i%3)*.16)}>
       <div className="bs-ing" style={{left:(p.x/390)*100+"%",top:(p.y/300)*100+"%",width:(p.w*s.ingScale/390)*100+"%",marginLeft:(-p.w*s.ingScale/2/390)*100+"%"}}>
-        <div className="bs-floating" style={{animation:LEV[i%4]+" "+p.dur+"s ease-in-out "+p.delay+"s infinite alternate"}}>
-          <img src={IMG[s.ing[i]]} alt="" style={{transform:"rotate("+p.rot+"deg)"}} draggable={false}/>
+        <div className="bs-floating" style={{"--bs-float-y":-(15+(i%4)*2)+"px","--bs-float-tilt":(i%2?9:-9)+"deg",animationDuration:(p.dur*.65)+"s",animationDelay:p.delay+"s"} as CSSProperties}>
+          <img src={IMG[s.ing[i]]} alt="" style={{transform:"rotate(calc("+p.rot+"deg + var(--bs-garnish-tilt,0deg)))"}} draggable={false}/>
         </div>
       </div>
     </div>
