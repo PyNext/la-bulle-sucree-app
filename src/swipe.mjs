@@ -1,4 +1,3 @@
-export const slideTiming=Object.freeze({leave:210,enter:435,wave:680,settle:708});
 export function lockAxis(dx,dy){
  if(Math.max(Math.abs(dx),Math.abs(dy))<9)return null;
  if(Math.abs(dx)>Math.abs(dy)*1.22)return 'x';
@@ -10,10 +9,22 @@ export function slideDirection(dx,dy,elapsed){
  const fast=elapsed<340&&Math.abs(dx)>=30;
  return Math.abs(dx)>=55||fast?(dx<0?1:-1):0;
 }
-export function dragOffset(dx,width){
- const limit=Math.max(0,Math.min(width*.31,132));
- return Math.max(-limit,Math.min(limit,dx*.72));
+export function dragProgress(dx,width){
+ if(width<=0)return 0;
+ return Math.max(-1,Math.min(1,dx/width));
 }
-export function offscreenOffset(direction,width){
- return -direction*Math.max(155,width*.48);
+export function wrapIndex(i,count){return ((i%count)+count)%count;}
+export function windowFor(i,count,override=null){
+ let left=wrapIndex(i-1,count),right=wrapIndex(i+1,count);
+ if(override?.side===-1){
+   left=override.index;if(left===right)right=wrapIndex(i+2,count);
+ }else if(override?.side===1){
+   right=override.index;if(right===left)left=wrapIndex(i-2,count);
+ }
+ return [left,i,right];
 }
+export function glideStep(from,to,elapsed,duration){
+ const t=Math.max(0,Math.min(1,elapsed/duration));
+ return t===1?to:from+(to-from)*(1-(1-t)**3);
+}
+export function glideDuration(from,to){return Math.round(160+145*Math.abs(to-from));}

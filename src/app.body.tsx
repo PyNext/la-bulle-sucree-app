@@ -1,4 +1,5 @@
-import {slideTiming,lockAxis,slideDirection,dragOffset,offscreenOffset} from "./swipe.mjs";
+import {flushSync} from "react-dom";
+import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration} from "./swipe.mjs";
 import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
 import type {Catalog,Item} from "./checkout";
 import {printPath,tagPath} from "./cupMark";
@@ -202,13 +203,8 @@ function clamp(v: number, a: number, b: number): number {
 const LEV = ["levA", "levB", "levC", "levD"];
 
 export default function App() {
-  const [idx, setIdx] = useState(1 - 1);
-  const [view, setView] = useState(0);
-  const [themeIdx, setThemeIdx] = useState(0);
-  const [base, setBase] = useState(0);
-  const [phase, setPhase] = useState<"idle" | "out" | "in">("idle");
-  const [dir, setDir] = useState(1);
-  const [blur, setBlur] = useState(false);
+  const [idx,setIdx]=useState(0);
+  const [override,setOverride]=useState<{index:number;side:number}|null>(null);
   const [menu, setMenu] = useState(false);
   const [menuTop, setMenuTop] = useState(0);
   const [fmt, setFmt] = useState(0);
@@ -236,10 +232,6 @@ export default function App() {
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
-  const waveRef = useRef<HTMLDivElement | null>(null);
-  const foamRef = useRef<SVGPathElement | null>(null);
-  const mainRef = useRef<SVGPathElement | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const dripDarkRef = useRef<SVGPathElement | null>(null);
   const dripBgRef = useRef("");
@@ -261,99 +253,67 @@ export default function App() {
   const carRef = useRef<HTMLDivElement | null>(null);
   const idxRef = useRef(0);
   const busy = useRef(false);
-  const autoRef = useRef(false);
   const hdrRef = useRef<"hero" | "light" | "dark">("hero");
-  const timers = useRef<number[]>([]);
 
-  const S = SLIDES[view];
-  const T = SLIDES[themeIdx];
-  const B = SLIDES[base];
-  const ink = T.ink;
-  const acc = T.accent;
-  const onAcc = T.onAccent;
+  const progress=useRef(0);
+  const slideFrame=useRef(0);
+  const S=SLIDES[idx], B=S;
+  const {ink,accent:acc,onAccent:onAcc}=S;
+  const windows=windowFor(idx,SLIDES.length,override);
 
-  const startWave = useCallback((n: number, onDone: () => void) => {
-    const hero = heroRef.current;
-    const wave = waveRef.current;
-    const svg = svgRef.current;
-    const main = mainRef.current;
-    const foam = foamRef.current;
-    if (!hero || !wave || !svg || !main || !foam) { onDone(); return; }
-    const W = hero.offsetWidth;
-    const H = hero.offsetHeight;
-    const A = Math.max(46, W * 0.17);
-    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-    main.setAttribute("fill", SLIDES[n].bg);
-    foam.setAttribute("fill", SLIDES[n].accent);
-    foam.setAttribute("fill-opacity", "0.35");
-    wave.style.display = "block";
-    const t0 = performance.now();
-    const DUR = slideTiming.wave;
-    const wy = (x: number, ph: number) =>
-      A * 0.5 * Math.sin((x / W) * Math.PI * 3 + ph) + A * 0.26 * Math.sin((x / W) * Math.PI * 6.4 - ph * 1.7) + A * 0.12 * Math.sin((x / W) * Math.PI * 11 + ph * 2.6);
-    const build = (yb: number, ph: number, extra: number) => {
-      let d = "M0,0 L" + W + ",0 L" + W + "," + (yb + extra + wy(W, ph)).toFixed(1);
-      for (let x = W; x >= 0; x -= 10) d += " L" + x + "," + (yb + extra + wy(x, ph)).toFixed(1);
-      return d + " Z";
+  const paintSlide=useCallback((value:number)=>{
+    progress.current=value;
+    heroRef.current?.style.setProperty("--bs-swipe-x",(value*100)+"%");
+  },[]);
+  const glide=useCallback((destination:number,commit?:()=>void)=>{
+    const hero=heroRef.current;
+    const from=progress.current;
+    if(!hero){commit?.();return;}
+    busy.current=true;hero.dataset.swiping="true";
+    const finish=()=>{
+      if(commit)commit();
+      else paintSlide(0);
+      delete hero.dataset.swiping;busy.current=false;
     };
-    const frame = (now: number) => {
-      const p = Math.min(1, (now - t0) / DUR);
-      const e = easeInOut(p);
-      const yb = -A * 1.6 + e * (H + A * 3.2);
-      const ph = (now - t0) / 140;
-      main.setAttribute("d", build(yb, ph, 0));
-      foam.setAttribute("d", build(yb, ph + 1.3, 20 + 14 * Math.sin(p * Math.PI)));
-      if (p < 1) requestAnimationFrame(frame);
-      else {
-        main.setAttribute("d", "M0,0 L" + W + ",0 L" + W + "," + H + " L0," + H + " Z");
-        onDone();
-        window.setTimeout(() => { wave.style.display = "none"; }, 60);
-      }
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||Math.abs(destination-from)<.0001){finish();return;}
+    const duration=glideDuration(from,destination),started=performance.now();
+    const frame=(now:number)=>{
+      const elapsed=now-started;
+      paintSlide(glideStep(from,destination,elapsed,duration));
+      if(elapsed<duration)slideFrame.current=requestAnimationFrame(frame);else finish();
     };
-    requestAnimationFrame(frame);
-  }, []);
-
+    slideFrame.current=requestAnimationFrame(frame);
+  },[paintSlide]);
   const go=useCallback((n:number,d:number)=>{
-    const next=((n%SLIDES.length)+SLIDES.length)%SLIDES.length,hero=heroRef.current;
-    if(busy.current||next===idxRef.current)return false;
-    const commit=()=>{setView(next);setThemeIdx(next);};
-    idxRef.current=next;
-    setIdx(next);
-    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-      hero?.style.removeProperty("--bs-drag-x");commit();setBase(next);return true;
+    const current=idxRef.current,next=wrapIndex(n,SLIDES.length),side=d<0?-1:1;
+    if(busy.current||next===current)return false;
+    if(wrapIndex(current+side,SLIDES.length)!==next){
+      // A direct tap can pick any flavor; prepare that neighbor before moving the belt.
+      flushSync(()=>setOverride({index:next,side}));
     }
-    busy.current=true;
-    hero?.style.setProperty("--bs-exit-x",offscreenOffset(d,hero.clientWidth)+"px");
-    setDir(d);setPhase("out");setBlur(true);
-    startWave(next,()=>{
-      if(hero)hero.style.backgroundColor=SLIDES[next].bg;
-      setBase(next);
+    glide(-side,()=>{
+      // Recenter only when the exact destination is fully visible. Reordering it and
+      // resetting the belt happen together before the browser can paint another frame.
+      idxRef.current=next;
+      flushSync(()=>{setIdx(next);setOverride(null);});
+      paintSlide(0);
     });
-    timers.current.push(window.setTimeout(()=>{
-      // L'ancien parfum a déjà disparu : on efface le déplacement du doigt ici, pas au lâcher.
-      hero?.style.removeProperty("--bs-drag-x");
-      commit();setPhase("in");setBlur(false);
-    },slideTiming.leave+16));
-    timers.current.push(window.setTimeout(()=>{
-      timers.current=[];
-      setPhase("idle");busy.current=false;
-    },slideTiming.settle));
     return true;
-  },[startWave]);
+  },[glide,paintSlide]);
+  const goRef=useRef(go);
+  goRef.current=go;
+  useEffect(()=>()=>cancelAnimationFrame(slideFrame.current),[]);
 
-  const goRef = useRef(go);
-  goRef.current = go;
-
-  useEffect(() => () => { timers.current.forEach((t) => window.clearTimeout(t)); }, []);
-
-  // Centre le rond actif dans la rangée
+  // Ne déplace pas toute la rangée si le rond actif est déjà visible.
   useEffect(() => {
     const sc = rscRef.current;
     if (!sc) return;
     const el = sc.children[idx] as HTMLElement | undefined;
     if (!el) return;
-    const left = el.offsetLeft - (sc.clientWidth - el.offsetWidth) / 2;
-    try { sc.scrollTo({ left, behavior: "smooth" }); } catch (_e) { sc.scrollLeft = left; }
+    const bounds=sc.getBoundingClientRect(),pill=el.getBoundingClientRect();
+    const inset=5;
+    if(pill.left<bounds.left+inset)sc.scrollLeft+=pill.left-bounds.left-inset;
+    else if(pill.right>bounds.right-inset)sc.scrollLeft+=pill.right-bounds.right+inset;
   }, [idx]);
 
   // Mode « cadre haut » (Page) : le cadre ne défile pas, c'est l'app autour qui défile.
@@ -453,11 +413,10 @@ export default function App() {
     if (!root || !hero) return;
     let pointer:{id:number;x:number;y:number;started:number;axis:"x"|"y"|null}|null=null;
     const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
-    const cur={sy:0};
     let raf=0;
     const onDown=(e:globalThis.PointerEvent)=>{
       const t=e.target as Element;
-      if(!e.isPrimary||e.button!==0||busy.current||t.closest(".bs-rscroll, button, select, summary, label, input, a"))return;
+      if(!e.isPrimary||e.button!==0||busy.current||!t.closest(".bs-scene-viewport")||t.closest("button, select, summary, label, input, a"))return;
       pointer={id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),axis:null};
     };
     const onMove=(e:globalThis.PointerEvent)=>{
@@ -465,17 +424,18 @@ export default function App() {
       const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
       pointer.axis??=lockAxis(dx,dy);
       if(pointer.axis==="x"&&!motion.matches){
-        hero.classList.add("bs-dragging");
-        hero.style.setProperty("--bs-drag-x",dragOffset(dx,hero.clientWidth)+"px");
+        hero.dataset.swiping="true";
+        paintSlide(dragProgress(dx,hero.clientWidth));
       }
     };
     const stop=(e:globalThis.PointerEvent)=>{
       if(!pointer||e.pointerId!==pointer.id)return;
-      const p=pointer;pointer=null;hero.classList.remove("bs-dragging");
+      const p=pointer;pointer=null;
       const d=e.type==="pointerup"&&p.axis==="x"?slideDirection(e.clientX-p.x,e.clientY-p.y,performance.now()-p.started):0;
       if(d&&goRef.current(idxRef.current+d,d))return;
-      // Seul un geste annulé ou trop court rejoint le parfum de départ.
-      hero.style.removeProperty("--bs-drag-x");
+      // A cancelled or short swipe is the only one that goes back.
+      if(progress.current!==0&&!busy.current)glide(0);
+      else if(!busy.current)delete hero.dataset.swiping;
     };
     hero.addEventListener("pointerdown",onDown);
     window.addEventListener("pointermove",onMove);
@@ -487,12 +447,6 @@ export default function App() {
       const vh = window.innerHeight;
       const emb = embeddedRef.current; // dans un cadre aussi haut que la page (Page) : la position vient des sondes IO
       const scrolledRaw = emb ? embScrollRef.current : -r.top;
-      const scrolled = clamp(scrolledRaw, -60, 400);
-      cur.sy+=(scrolled-cur.sy)*.18;
-      hero.querySelectorAll<HTMLElement>("[data-k]").forEach(el=>{
-        const ks=Number((el.getAttribute("data-k")||"0,0,0").split(",")[2]);
-        el.style.transform="translate3d(0,"+(cur.sy*ks).toFixed(2)+"px,0)";
-      });
       {
         // en-tête collant : seulement possible si la page défile elle-même ; couleurs selon la section sous lui
         if (!emb) {
@@ -588,9 +542,6 @@ export default function App() {
     "data-rid": id,
   });
 
-  const swCls = "bs-sw" + (phase === "out" ? " out" : phase === "in" ? " in" : "") + (dir<0?" from-left":" from-right");
-  const wmSize = Math.min(130, 345 / (S.wm.length * 0.71));
-  const cup = S.cup;
   const H = hdr === "hero"
     ? { ink: ink, cta: acc, ctaInk: onAcc, bg: stuck ? hexA(B.bg, 0.9) : "rgba(0,0,0,0)", blur: stuck ? "blur(10px)" : "none" }
     : hdr === "light"
@@ -612,16 +563,37 @@ export default function App() {
     </div>
   );
 
-  const ingNode = (p: Pos, i: number, k: string) => (
-    <div key={k + i} data-k={p.front ? (-10 - (i % 3) * 3) + ",-8," + (-0.08 - (i % 3) * 0.05).toFixed(2) : (7 + (i % 3) * 2) + ",5," + (0.1 + (i % 3) * 0.04).toFixed(2)} className="bs-par" style={{ left: 0, top: 0, width: "100%", height: "100%" }}>
-      <div className="bs-ing" style={{ left: (p.x / 390) * 100 + "%", top: (p.y / 300) * 100 + "%", width: (p.w * S.ingScale / 390) * 100 + "%", marginLeft: (-p.w * S.ingScale / 2 / 390) * 100 + "%" }}>
-        <div className={swCls}>
-          <div style={{ animation: LEV[i % 4] + " " + p.dur + "s ease-in-out " + p.delay + "s infinite alternate", willChange: "transform" }}>
-            <img src={IMG[S.ing[i]]} alt="" style={{ transform: "rotate(" + p.rot + "deg)" }} draggable={false} />
-          </div>
+  const ingNode=(s:Slide,p:Pos,i:number)=>(
+    <div key={i} className="bs-ingredient-layer">
+      <div className="bs-ing" style={{left:(p.x/390)*100+"%",top:(p.y/300)*100+"%",width:(p.w*s.ingScale/390)*100+"%",marginLeft:(-p.w*s.ingScale/2/390)*100+"%"}}>
+        <div className="bs-floating" style={{animation:LEV[i%4]+" "+p.dur+"s ease-in-out "+p.delay+"s infinite alternate"}}>
+          <img src={IMG[s.ing[i]]} alt="" style={{transform:"rotate("+p.rot+"deg)"}} draggable={false}/>
         </div>
       </div>
     </div>
+  );
+
+  const flavorScene=(s:Slide,side:number)=>(
+    <article key={s.id} className="bs-scene" data-side={side} aria-hidden={side!==0} style={{"--bs-slot":side,backgroundColor:s.bg,color:s.ink} as CSSProperties}>
+      <div className="bs-vig"/>
+      {s.id==="oreo"&&<div className="bs-grain"/>}
+      <div className="bs-scene-content">
+        <div className="bs-top"><div className="bs-label">{s.label}</div></div>
+        <h1 className="bs-title">{s.title}</h1>
+        <div className="bs-stage">
+          <div className="bs-abs"><div className="bs-wm" style={{fontSize:"calc(var(--u)*"+Math.min(130,345/(s.wm.length*.71))+")",color:s.wmColor}}>{s.wm}</div></div>
+          {POS.map((p,i)=>p.front?null:ingNode(s,p,i))}
+          <div className="bs-abs">
+            <div className="bs-shadow"/>
+            <div className="bs-cupbox" style={{width:"calc(var(--u)*"+s.cup.w+")",height:"calc(var(--u)*"+s.cup.h+")",marginLeft:"calc(var(--u)*"+(-s.cup.w/2)+")"}}>
+              <CupPhoto className="bs-cup" id={s.id} asset={s.cup.img} alt={s.title}/>
+            </div>
+          </div>
+          {POS.map((p,i)=>p.front?ingNode(s,p,i):null)}
+        </div>
+        <p className="bs-desc">{s.desc}</p>
+      </div>
+    </article>
   );
 
   return (
@@ -638,53 +610,13 @@ export default function App() {
           </div>
         </div>
 
-        <div className="bs-hero" ref={heroRef} style={{ backgroundColor:B.bg,"--bs-leave":slideTiming.leave+"ms","--bs-enter":slideTiming.enter+"ms" } as CSSProperties}>
-          <div className="bs-wave" ref={waveRef}>
-            <svg ref={svgRef} preserveAspectRatio="none" viewBox="0 0 390 735">
-              <path ref={foamRef} d="" />
-              <path ref={mainRef} d="" />
-            </svg>
+        <div className="bs-hero" ref={heroRef} style={{backgroundColor:B.bg}}>
+          <div className="bs-scene-viewport">
+            <div className="bs-scene-track">
+              {windows.map((i,slot)=>flavorScene(SLIDES[i],slot-1))}
+            </div>
           </div>
-          <div className="bs-vig" />
-          <div className="bs-grain" style={{ display: S.id === "oreo" ? "block" : "none" }} />
           <div className="bs-in">
-            <div className="bs-top">
-              <div data-k="0,0,0.06" style={{ position: "relative" }}>
-                <div className={swCls}>
-                  <div className="bs-label tr" style={{ color: ink }}>{S.label}</div>
-                </div>
-              </div>
-            </div>
-            <div style={{ textAlign: "center", touchAction: "pan-y" }}>
-              <div data-k="2,0,0.08" style={{ position: "relative", zIndex: 3 }}>
-                <div className={swCls}>
-                  <h1 className="bs-title tr" style={{ color: ink }}>{S.title}</h1>
-                </div>
-              </div>
-            </div>
-
-            <div className="bs-stage">
-              <div className="bs-abs">
-                <div data-k="10,6,0.32" className="bs-par" style={{ left: 0, top: 0, width: "100%" }}>
-                  <div className={swCls}>
-                    <div className="bs-wm tr" style={{ fontSize: "calc(var(--u)*" + wmSize + ")", color: S.wmColor }}>{S.wm}</div>
-                  </div>
-                </div>
-              </div>
-              {POS.map((p, i) => (p.front ? null : ingNode(p, i, "b")))}
-              <div className="bs-abs">
-                <div data-k="-4,-3,0.04" className="bs-par" style={{ left: 0, top: 0, width: "100%", height: "100%" }}>
-                  <div className="bs-shadow" />
-                  <div className="bs-cupbox" style={{ width: "calc(var(--u)*" + cup.w + ")", height: "calc(var(--u)*" + cup.h + ")", marginLeft: "calc(var(--u)*" + -cup.w / 2 + ")" }}>
-                    <div className={swCls} style={{ width: "100%", height: "100%" }}>
-                      <CupPhoto className="bs-cup" id={S.id} asset={cup.img} alt={S.title}/>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {POS.map((p, i) => (p.front ? ingNode(p, i, "f") : null))}
-            </div>
-
             <div className="bs-rounds">
               <div className="bs-rscroll" ref={rscRef}>
                 {SLIDES.map((s, i) => (
@@ -693,6 +625,7 @@ export default function App() {
                     className={"bs-rd" + (i === idx ? " on" : "")}
                     style={{ borderColor: i === idx ? acc : "rgba(0,0,0,0)" }}
                     aria-label={"Parfum " + s.name}
+                    aria-pressed={i===idx}
                     onClick={() => go(i, i > idx ? 1 : -1)}
                   >
                     <img src={IMG["tex-" + s.id]} alt="" draggable={false} />
@@ -709,14 +642,8 @@ export default function App() {
               </div>
             </div>
 
-            <div data-k="0,0,0.03">
-              <div className={swCls}>
-                <p className="bs-desc tr" style={{ color: ink }}>{S.desc}</p>
-                {catalog?.demo&&<small className="bs-temp tr" style={{color:ink}}>Aperçu boutique · tarifs de test</small>}
-              </div>
-            </div>
-
-            <div className={"bs-panel" + (blur ? " blur" : "")}>
+            {catalog?.demo&&<small className="bs-temp" style={{color:ink}}>Aperçu boutique · tarifs de test</small>}
+            <div className="bs-panel">
               <div className="bs-ptitle tr" style={{ color: ink }}>Compose ta glace</div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Format</div>
