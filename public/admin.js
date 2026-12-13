@@ -7,9 +7,36 @@ async function request(path='',options={}){
  const r=await fetch('/api/admin/orders'+path,{...options,headers:{Authorization:'Bearer '+form.token.value,'Content-Type':'application/json'}});
  const d=await r.json();if(!r.ok)throw Error(d.error??'Accès impossible');return d;
 }
+function tourSummary(orders){
+ const byDay=new Map();
+ for(const o of orders){
+   const {slot,method,lines}=o.data;
+   if(method!=='delivery'||o.status==='cancelled'||o.status==='completed')continue;
+   if(!byDay.has(slot.date))byDay.set(slot.date,[]);
+   byDay.get(slot.date).push(o);
+ }
+ if(!byDay.size)return;
+ const section=el('section','');section.append(el('h2','Tournées à préparer'));
+ for(const [date,group] of [...byDay].sort(([a],[b])=>a.localeCompare(b))){
+   const detail=el('details',''),prep=new Map();
+   let pots=0,pending=0;
+   for(const o of group){
+     if(o.status==='received'){pending++;continue;}
+     for(const l of o.data.lines){
+       const key=[l.format,l.flavors.join(' + '),l.extras.join(', ')].filter(Boolean).join(' · ');
+       prep.set(key,(prep.get(key)??0)+l.qty);pots+=l.qty;
+     }
+   }
+   detail.append(el('summary',date+' · '+pots+' pot(s) validés · '+pending+' demande(s) à vérifier'));
+   const list=el('ul','');for(const [key,n] of [...prep].sort(([a],[b])=>a.localeCompare(b)))list.append(el('li',n+' × '+key));
+   detail.append(list);section.append(detail);
+ }
+ root.append(section);
+}
 async function load(){
  root.replaceChildren();
  try{const d=await request();state.textContent=d.demo?'Mode essai · données fictives.':'Commandes enregistrées';if(!d.orders.length)root.append(el('p','Aucune commande.'));
+ tourSummary(d.orders);
  for(const o of d.orders){const v=o.data, card=el('article','');
    card.append(el('h2',o.reference+' · '+labels[o.status]+' · '+euros(v.totalCents)),
    el('p',v.customer.name+' · '+v.customer.email+(v.customer.phone?' · '+v.customer.phone:'')),

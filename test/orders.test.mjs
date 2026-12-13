@@ -40,12 +40,48 @@ test('restrictions format, parfum inactif et doublon',()=>run((s,c)=>{
  assert.throws(()=>s.save({...p,items:[{...i,flavors:['__proto__']}]}),{status:409});
  c.flavors.oreo.active=false;assert.throws(()=>s.save(p),{status:409});
 }));
-test('livraison désactivée par défaut, puis zone et prix validés',()=>run((s,c)=>{
- const p={...payload(c),method:'delivery',expectedTotal:1650,address:{street:'Rue fictive 12',postcode:'0000',city:'Ville test'}};
- assert.throws(()=>s.save(p),{status:400});
- c.delivery={postcodes:['6210'],cents:400};c.slots[0].method='delivery';p.customer.phone='0400000000';
- assert.throws(()=>s.save(p),{status:400});p.address.postcode='6210';assert.equal(s.save(p).totalCents,1650);
+const deliveryPayload=c=>({...payload(c),method:'delivery',slot:c.slots.find(s=>s.method==='delivery').id,expectedTotal:1700,address:{street:'Rue fictive 12',postcode:'0001',city:'Ville test'}});
+test('tournée du samedi : zone, prix et données fictives',()=>run((s,c)=>{
+ const p=deliveryPayload(c);
+ assert.throws(()=>s.save({...p,address:{...p.address,postcode:'0002'}}),{status:400});
+ assert.throws(()=>s.save({...p,expectedTotal:1250}),{status:409});
+ const saved=s.save({...p,customer:{name:'À ne pas conserver',email:'private@example.test'},address:{...p.address,street:'À ne pas conserver'}});
+ assert.equal(saved.totalCents,1700);assert.equal(saved.method,'delivery');
+ assert.equal(s.list()[0].data.customer.email,'client@example.test');
+ assert.equal(s.list()[0].data.address.street,'12, rue Fictive');
+ c.delivery=null;assert.throws(()=>s.save({...p,key:randomUUID()}),{status:400});
 }));
+test('seule une tournée par samedi et clôture à l’heure de Bruxelles',()=>{
+ const c=config(),routes=c.slots.filter(s=>s.method==='delivery');
+ assert.equal(routes.length,2);
+ assert.equal(new Set(routes.map(s=>s.date)).size,2);
+ assert(routes.every(s=>new Date(s.date+'T12:00Z').getUTCDay()===6));
+ let now=new Date('2027-01-08T16:59:00Z');
+ const s=createOrders(':memory:',c,()=>now);
+ try{
+   assert(s.catalog().slots.some(v=>v.id===routes[0].id));
+   now=new Date('2027-01-08T17:00:00Z');
+   assert(!s.catalog().slots.some(v=>v.id===routes[0].id));
+   assert.throws(()=>s.save(deliveryPayload(c)),{status:409});
+ }finally{s.close();}
+ const p=structuredClone(c);p.delivery.postcodes=['6210'];p.delivery.zoneReviewed=true;p.delivery.coldChainReviewed=true;
+ p.slots.push({...routes[0],id:'duplicate'});
+ assert.throws(()=>validateLive(p,{}),/une seule tournée par samedi/);
+ p.slots.pop();p.slots.find(s=>s.method==='delivery').date='2027-01-10';
+ assert.throws(()=>validateLive(p,{}),/une seule tournée par samedi/);
+});
+test('quantité de pots de la tournée partagée et libérée en cas d’annulation',()=>{
+ const c=config(),slot=c.slots.find(s=>s.method==='delivery');
+ slot.potCapacity=3;
+ return run(s=>{
+   const one=s.save(deliveryPayload(c));
+   assert.equal(s.catalog().slots.find(s=>s.id===slot.id).remainingPots,1);
+   assert.throws(()=>s.save(deliveryPayload(c)),{status:409,message:/reste 1 pot/});
+   s.update(one.reference,'cancelled');
+   assert.equal(s.catalog().slots.find(s=>s.id===slot.id).remainingPots,3);
+   assert(s.save(deliveryPayload(c)).reference);
+ },c);
+});
 test('fermeture et absence de fiches bloquent la mise en vente réelle',()=>run((s,c)=>{
  c.enabled=false;assert.throws(()=>s.save(payload(c)),{status:503});
  assert.throws(()=>validateLive({...c,demo:false},{}),/fiches alimentaires/);

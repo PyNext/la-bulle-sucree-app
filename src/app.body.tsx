@@ -787,7 +787,8 @@ export default function App() {
             <div className="bs-ffind">
               <h3>Nous trouver</h3>
               <p>Retrouve bientôt nos glaces artisanales près de chez toi.</p>
-              <p>{catalog?.seller.pickupAddress??"Lieu de retrait à venir"}</p>
+              {catalog?.slots.some(s=>s.method==="pickup")&&<p>{catalog.seller.pickupAddress}</p>}
+              {catalog?.delivery&&<p>Tournée du samedi · environ {catalog.delivery.radiusKm} km{catalog.demo?" (zone de test)":""}</p>}
               <p>Les créneaux disponibles sont dans le panier.</p>
             </div>
             <div className="bs-copy">{catalog?.demo?"Boutique en mode essai · aucun paiement":catalog?.seller.legal??"La Bulle sucrée"}</div>
