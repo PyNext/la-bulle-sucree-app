@@ -1,0 +1,14 @@
+{
+  "name": "bulle-sucree-boutique",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node shop/server.mjs",
+    "test": "node --test",
+    "build": "bash src/build.sh",
+    "dev": "node shop/server.mjs"
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "demo": false,
+  "enabled": false,
+  "seller": {
+    "name": "",
+    "pickupAddress": "",
+    "email": "",
+    "legal": "",
+    "privacy": "",
+    "terms": ""
+  },
+  "delivery": null,
+  "sizes": {
+    "petit": {
+      "label": "Petit pot",
+      "cents": null,
+      "maxFlavors": 1,
+      "quantity": ""
+    },
+    "moyen": {
+      "label": "Moyen",
+      "cents": null,
+      "maxFlavors": 2,
+      "quantity": ""
+    },
+    "grand": {
+      "label": "Grand",
+      "cents": null,
+      "maxFlavors": 3,
+      "quantity": ""
+    }
+  },
+  "flavors": {
+    "oreo": {
+      "label": "Oreo Crémeux",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "vanille": {
+      "label": "Vanille Pure",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "chocolat": {
+      "label": "Chocolat Intense",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "snickers": {
+      "label": "Snickers Croquant",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "caramel": {
+      "label": "Caramel beurre salé",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "cookie": {
+      "label": "Pâte à cookie",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "speculoos": {
+      "label": "Spéculoos Épicé",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "popcorn": {
+      "label": "Popcorn Caramel",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "noisette": {
+      "label": "Noisette Torréfiée",
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    }
+  },
+  "extras": {
+    "chantilly": {
+      "label": "Chantilly",
+      "cents": null,
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "coulis": {
+      "label": "Coulis",
+      "cents": null,
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    },
+    "eclats": {
+      "label": "Éclats",
+      "cents": null,
+      "active": false,
+      "ingredients": null,
+      "allergens": null,
+      "details": null
+    }
+  },
+  "slots": [],
+  "foodInfoReviewed": false
+}

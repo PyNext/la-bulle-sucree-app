@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {demoConfig,validateLive} from '../shop/config.mjs';
+import {createOrders} from '../shop/orders.mjs';
+import {app} from '../shop/server.mjs';
+const date=new Date('2027-01-03T11:00:00Z'),clock=()=>date;
+const config=()=>demoConfig(date);
+const payload=c=>({key:randomUUID(),items:[{size:'moyen',flavors:['oreo','vanille'],extras:['coulis'],qty:2}],method:'pickup',slot:c.slots[0].id,expectedTotal:1250,customer:{name:'Client Test',email:'client@example.test'}});
+const run=(fn,c=config())=>{const s=createOrders(':memory:',c,clock);try{return fn(s,c);}finally{s.close();}};
+test('total calculé côté serveur et commande persistée',()=>run((s,c)=>{
+ const p=payload(c),saved=s.save(p);
+ assert.match(saved.reference,/^BS-[0-9A-F]{12}$/);assert.equal(saved.totalCents,1250);
+ assert.equal(s.list()[0].data.lines[0].unitCents,625);assert.equal(s.list()[0].data.lines[0].flavors[1],'Vanille Pure');
+ assert.equal(saved.demo,true);assert.equal(saved.customer,undefined);assert.equal(saved.payment,'on_handover');
+}));
+test('total modifié refusé et aucun enregistrement',()=>run((s,c)=>{
+ assert.throws(()=>s.save({...payload(c),expectedTotal:1}),{status:409});assert.equal(s.list().length,0);
+}));
+test('un même envoi rejoué ne crée pas de doublon',()=>run((s,c)=>{
+ const p=payload(c);assert.equal(s.save(p).reference,s.save(p).reference);assert.equal(s.list().length,1);
+ assert.throws(()=>s.save({...p,expectedTotal:1}),{status:409});
+}));
+test('créneau complet puis rouvert après annulation',()=>{const c=config();c.slots[0].capacity=1;return run(s=>{
+ const one=s.save(payload(c));assert(!s.catalog().slots.some(v=>v.id===c.slots[0].id));assert.throws(()=>s.save(payload(c)),{status:409});
+ s.update(one.reference,'cancelled');assert(s.catalog().slots.some(v=>v.id===c.slots[0].id));assert(s.save(payload(c)).reference);
+},c);});
+test('les statuts suivent la progression responsable',()=>run((s,c)=>{
+ const r=s.save(payload(c));assert.throws(()=>s.update(r.reference,'completed'),{status:409});
+ for(const step of ['accepted','ready','completed'])assert.equal(s.update(r.reference,step).status,step);
+ assert.throws(()=>s.update(r.reference,'cancelled'),{status:409});
+}));
+test('restrictions format, parfum inactif et doublon',()=>run((s,c)=>{
+ const p=payload(c),i=p.items[0];
+ assert.throws(()=>s.save({...p,items:[{...i,size:'petit'}]}),{status:400});
+ assert.throws(()=>s.save({...p,items:[{...i,flavors:['oreo','oreo']}]}),{status:400});
+ assert.throws(()=>s.save({...p,items:[{...i,flavors:['__proto__']}]}),{status:409});
+ c.flavors.oreo.active=false;assert.throws(()=>s.save(p),{status:409});
+}));
+test('livraison désactivée par défaut, puis zone et prix validés',()=>run((s,c)=>{
+ const p={...payload(c),method:'delivery',expectedTotal:1650,address:{street:'Rue fictive 12',postcode:'0000',city:'Ville test'}};
+ assert.throws(()=>s.save(p),{status:400});
+ c.delivery={postcodes:['6210'],cents:400};c.slots[0].method='delivery';p.customer.phone='0400000000';
+ assert.throws(()=>s.save(p),{status:400});p.address.postcode='6210';assert.equal(s.save(p).totalCents,1650);
+}));
+test('fermeture et absence de fiches bloquent la mise en vente réelle',()=>run((s,c)=>{
+ c.enabled=false;assert.throws(()=>s.save(payload(c)),{status:503});
+ assert.throws(()=>validateLive({...c,demo:false},{}),/fiches alimentaires/);
+}));
+test('les commandes survivent au redémarrage',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'bulle-test-')),path=join(dir,'orders.sqlite'),c=config();
+ let s=createOrders(path,c,clock);
+ try{const a=s.save(payload(c));s.close();s=createOrders(path,c,clock);assert.equal(s.list()[0].reference,a.reference);}
+ finally{s.close();rmSync(dir,{recursive:true,force:true});}
+});
+test('HTTP : achat, accès responsable protégé, origine étrangère rejetée',async()=>{
+ const token='x'.repeat(38), server=app({env:{SHOP_DB:':memory:',SHOP_ADMIN_TOKEN:token},clock});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const origin='http://127.0.0.1:'+server.address().port,c=config();
+ const body=JSON.stringify(payload(c));
+ const call=(path,options)=>fetch(origin+path,options);
+ try{
+   assert.equal((await call('/')).status,200);assert.equal((await call('/icon-192.png')).headers.get('content-type'),'image/png');
+   assert.equal((await call('/api/admin/orders')).status,401);
+   assert.equal((await call('/api/orders',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test'},body})).status,403);
+   assert.equal((await call('/api/orders',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body})).status,201);
+   const r=await call('/api/admin/orders',{headers:{authorization:'Bearer '+token}});assert.equal((await r.json()).orders.length,1);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});

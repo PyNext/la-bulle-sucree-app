@@ -1,3 +1,6 @@
+import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
+import type {Catalog,Item} from "./checkout";
+import {printPath,tagPath} from "./cupMark";
 
 // ============================================================================
 // La Bulle sucrée — prototype d'app mobile. Phone-first, ~390px.
@@ -8,7 +11,6 @@
 type Card = { bg: string; tags: string[]; bits: string[]; desc: string };
 type Slide = {
   id: string;
-  temp: boolean; // TEMPORAIRE: diapo test (placeholder) construite depuis l'image existante du parfum
   name: string;
   label: string;
   title: string;
@@ -25,6 +27,16 @@ type Slide = {
   card: Card;
 };
 
+function CupPhoto({id,asset,alt,className}:{id:string,asset:string,alt:string,className:string}){
+ const vanilla=id==='vanille',w=448,h=vanilla?595:570;
+ if(id==='oreo')return <img className={className} src={IMG[asset]} alt={alt} draggable={false}/>;
+ const y=vanilla?353:339;
+ return <svg className={className} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={alt} style={{pointerEvents:'none'}}>
+   <image href={IMG[asset]} width={w} height={h}/>
+   <svg x="63" y={y} width="322" height="77" viewBox="0 0 335 80"><path d={printPath} fill="#29170e" opacity=".96"/></svg>
+   <svg x="95" y={y+75} width="258" height="33" viewBox="0 0 263 34"><path d={tagPath} fill="#2c1a0f" opacity=".95"/></svg>
+ </svg>;
+}
 function cyc(keys: string[]): string[] {
   const o: string[] = [];
   for (let i = 0; i < 10; i++) o.push(keys[i % keys.length]);
@@ -33,7 +45,7 @@ function cyc(keys: string[]): string[] {
 
 const SLIDES: Slide[] = [
   {
-    id: "oreo", temp: false, name: "Oreo", label: "OREO · COOKIES & CRÈME", title: "Oreo Crémeux", wm: "OREO",
+    id: "oreo", name: "Oreo", label: "OREO · COOKIES & CRÈME", title: "Oreo Crémeux", wm: "OREO",
     desc: "Glace vanille onctueuse, éclats de biscuits Oreo et cœur de crème.",
     bg: "#16171a", ink: "#f3e9dd", accent: "#f1e6da", onAccent: "#1b1b1e", wmColor: "rgba(255,255,255,0.075)",
     cup: { img: "cup-oreo", w: 178, h: 224 },
@@ -42,81 +54,73 @@ const SLIDES: Slide[] = [
     card: { bg: "#d9d3f2", tags: ["Biscuités", "Gourmands"], bits: ["oreo-whole-3", "oreo-split-7"], desc: "Vanille onctueuse, éclats d'Oreo et cœur de crème." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum). À remplacer par la vraie diapo.
-    id: "vanille", temp: true, name: "Vanille", label: "VANILLE · BOURBON", title: "Vanille", wm: "VANILLE",
+    id: "vanille", name: "Vanille", label: "VANILLE · BOURBON", title: "Vanille", wm: "VANILLE",
     desc: "Une glace vanille Bourbon douce et onctueuse, parsemée de petites graines.",
     bg: "#f2e0ae", ink: "#3a2814", accent: "#b8691e", onAccent: "#fff6e6", wmColor: "rgba(58,40,20,0.09)",
-    cup: { img: "cup-vanille", w: 142, h: 224 },
+    cup: { img: "cup-vanille", w: 177, h: 224 },
     ing: ["vanille-4", "vanille-5", "vanille-6", "vanille-1", "vanille-8", "vanille-2", "vanille-4", "vanille-6", "vanille-5", "vanille-8"],
     ingScale: 0.95,
     card: { bg: "#fff0bf", tags: ["Gourmands"], bits: ["vanille-4", "vanille-6"], desc: "Vanille Bourbon douce et onctueuse, aux petites graines." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "chocolat", temp: true, name: "Chocolat", label: "CHOCOLAT · CACAO NOIR", title: "Chocolat", wm: "CHOCOLAT",
+    id: "chocolat", name: "Chocolat", label: "CHOCOLAT · CACAO NOIR", title: "Chocolat", wm: "CHOCOLAT",
     desc: "Une glace au chocolat noir intense, riche et fondante.",
     bg: "#4b2417", ink: "#f6e6d2", accent: "#f2c48d", onAccent: "#3a1a10", wmColor: "rgba(255,255,255,0.08)",
-    cup: { img: "cup-chocolat", w: 146, h: 224 },
+    cup: { img: "cup-chocolat", w: 177, h: 224 },
     ing: ["chocolat-1", "chocolat-3", "chocolat-9", "chocolat-4", "chocolat-5", "chocolat-13", "chocolat-1", "chocolat-3", "chocolat-9", "chocolat-4"],
     ingScale: 0.95,
     card: { bg: "#ecc4b2", tags: ["Chocolat"], bits: ["chocolat-1", "chocolat-9"], desc: "Chocolat noir intense, riche et fondant." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "snickers", temp: true, name: "Snickers", label: "SNICKERS · CARAMEL & CACAHUÈTES", title: "Snickers", wm: "SNICKERS",
+    id: "snickers", name: "Snickers", label: "SNICKERS · CARAMEL & CACAHUÈTES", title: "Snickers", wm: "SNICKERS",
     desc: "Glace caramel, cacahuètes grillées et éclats de chocolat au lait.",
     bg: "#8a4a1f", ink: "#fbebd3", accent: "#ffd27a", onAccent: "#3a1c08", wmColor: "rgba(255,255,255,0.09)",
-    cup: { img: "cup-snickers", w: 150, h: 224 },
+    cup: { img: "cup-snickers", w: 177, h: 224 },
     ing: cyc(["snickers-1", "snickers-3", "snickers-9", "snickers-12", "snickers-5", "snickers-7"]),
     ingScale: 1.0,
     card: { bg: "#f7cf9d", tags: ["Noix", "Chocolat", "Gourmands"], bits: ["snickers-1", "snickers-12"], desc: "Caramel, cacahuètes grillées et éclats de chocolat." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "caramel", temp: true, name: "Caramel beurre salé", label: "CARAMEL · BEURRE SALÉ", title: "Caramel", wm: "CARAMEL",
+    id: "caramel", name: "Caramel beurre salé", label: "CARAMEL · BEURRE SALÉ", title: "Caramel", wm: "CARAMEL",
     desc: "Glace au caramel beurre salé, avec une pointe de fleur de sel.",
     bg: "#e9a23b", ink: "#3a2008", accent: "#3a2008", onAccent: "#ffe9b8", wmColor: "rgba(58,32,8,0.10)",
-    cup: { img: "cup-caramel", w: 142, h: 224 },
+    cup: { img: "cup-caramel", w: 177, h: 224 },
     ing: cyc(["caramel-4", "caramel-5", "caramel-9", "caramel-13", "caramel-6", "caramel-11"]),
     ingScale: 1.0,
     card: { bg: "#fdd9ae", tags: ["Gourmands"], bits: ["caramel-4", "caramel-13"], desc: "Caramel beurre salé, avec une pointe de fleur de sel." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "cookie", temp: true, name: "Pâte à cookie", label: "COOKIE DOUGH · PÉPITES", title: "Pâte à cookie", wm: "COOKIE",
+    id: "cookie", name: "Pâte à cookie", label: "COOKIE DOUGH · PÉPITES", title: "Pâte à cookie", wm: "COOKIE",
     desc: "Glace vanille et vrais morceaux de pâte à cookie aux pépites de chocolat.",
     bg: "#d9b98a", ink: "#35230f", accent: "#5a3a1a", onAccent: "#fff1db", wmColor: "rgba(53,35,15,0.10)",
-    cup: { img: "cup-cookie", w: 148, h: 224 },
+    cup: { img: "cup-cookie", w: 177, h: 224 },
     ing: cyc(["cookie-1", "cookie-4", "cookie-7", "cookie-3", "cookie-9", "cookie-6"]),
     ingScale: 1.0,
     card: { bg: "#cfe6d3", tags: ["Biscuités", "Gourmands"], bits: ["cookie-1", "cookie-7"], desc: "Vanille et vrais morceaux de pâte à cookie aux pépites." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "speculoos", temp: true, name: "Speculoos", label: "SPECULOOS · BISCUIT ÉPICÉ", title: "Speculoos", wm: "SPECULOOS",
+    id: "speculoos", name: "Speculoos", label: "SPECULOOS · BISCUIT ÉPICÉ", title: "Speculoos", wm: "SPECULOOS",
     desc: "Glace à la crème de speculoos, épices douces et éclats de biscuit.",
     bg: "#a85a2a", ink: "#fff0dd", accent: "#ffe0b0", onAccent: "#4a2410", wmColor: "rgba(255,255,255,0.09)",
-    cup: { img: "cup-speculoos", w: 140, h: 224 },
+    cup: { img: "cup-speculoos", w: 177, h: 224 },
     ing: cyc(["speculoos-1", "speculoos-3", "speculoos-6", "speculoos-11", "speculoos-15", "speculoos-5"]),
     ingScale: 1.0,
     card: { bg: "#f4c8b2", tags: ["Biscuités", "Gourmands"], bits: ["speculoos-1", "speculoos-15"], desc: "Crème de speculoos, épices douces et éclats de biscuit." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "popcorn", temp: true, name: "Popcorn", label: "POPCORN · CARAMEL SALÉ", title: "Popcorn", wm: "POPCORN",
+    id: "popcorn", name: "Popcorn", label: "POPCORN · CARAMEL SALÉ", title: "Popcorn", wm: "POPCORN",
     desc: "Glace au pop-corn caramélisé, sucrée-salée et croquante.",
     bg: "#f6d35b", ink: "#4a3000", accent: "#b4501e", onAccent: "#fff4d6", wmColor: "rgba(74,48,0,0.10)",
-    cup: { img: "cup-popcorn", w: 140, h: 224 },
+    cup: { img: "cup-popcorn", w: 177, h: 224 },
     ing: cyc(["popcorn-1", "popcorn-3", "popcorn-4", "popcorn-6", "popcorn-16", "popcorn-9"]),
     ingScale: 1.0,
     card: { bg: "#fff3a8", tags: ["Gourmands"], bits: ["popcorn-1", "popcorn-3"], desc: "Glace au pop-corn caramélisé, sucrée-salée et croquante." },
   },
   {
-    // TEMPORAIRE — diapo test (image existante du parfum).
-    id: "noisette", temp: true, name: "Noisette", label: "NOISETTE · PRALINÉ", title: "Noisette", wm: "NOISETTE",
+    id: "noisette", name: "Noisette", label: "NOISETTE · PRALINÉ", title: "Noisette", wm: "NOISETTE",
     desc: "Glace aux noisettes torréfiées, onctueuse, avec des copeaux de chocolat.",
     bg: "#6b4a34", ink: "#f7e8d6", accent: "#e9c9a0", onAccent: "#3a2414", wmColor: "rgba(255,255,255,0.08)",
-    cup: { img: "cup-noisette", w: 144, h: 224 },
+    cup: { img: "cup-noisette", w: 177, h: 224 },
     ing: cyc(["noisette-2", "noisette-5", "noisette-7", "noisette-9", "noisette-13", "noisette-12"]),
     ingScale: 1.0,
     card: { bg: "#e6d6c2", tags: ["Noix", "Chocolat"], bits: ["noisette-2", "noisette-12"], desc: "Noisettes torréfiées, crème onctueuse, copeaux de chocolat." },
@@ -142,7 +146,6 @@ const OPT_FORMAT = ["Petit pot", "Moyen", "Grand"];
 const OPT_PARFUMS = ["1", "2", "3"];
 const OPT_SUPP = ["Chantilly", "Coulis", "Éclats"];
 const FILTERS = ["Tous", "Biscuités", "Noix", "Gourmands", "Chocolat"];
-const PRICE = "3,50 €"; // EXEMPLE — prix temporaire, à remplacer par les vrais prix
 
 type Ingr = { n: string; sub: string; bg: string; ink: string; img: string };
 const INGR: Ingr[] = [
@@ -209,8 +212,18 @@ export default function App() {
   const [menuTop, setMenuTop] = useState(0);
   const [fmt, setFmt] = useState(0);
   const [parf, setParf] = useState(0);
-  const [supp, setSupp] = useState<number[]>([0]);
-  const [cart, setCart] = useState(0);
+  const [supp, setSupp] = useState<number[]>([]);
+  const [selectedMix,setSelectedMix] = useState<string[]>([]);
+  const [catalog,setCatalog] = useState<Catalog|null>(null);
+  const [cartOpen,setCartOpen] = useState(false);
+  const [shopMessage,setShopMessage] = useState('');
+  const [items,setItems] = useState<Item[]>(()=>{
+    try{const rows=JSON.parse(localStorage.getItem('bulle-pots-v1')??'[]');return Array.isArray(rows)?rows.filter(r=>r&&formatKeys.includes(r.size)&&Array.isArray(r.flavors)&&r.flavors.length>0&&r.flavors.every((id:unknown)=>typeof id==='string')&&Array.isArray(r.extras)&&r.extras.every((id:unknown)=>typeof id==='string')&&Number.isInteger(r.qty)&&r.qty>0&&r.qty<=12).slice(0,20):[];}catch{return [];}
+  });
+  const cart=items.reduce((n,x)=>n+x.qty,0);
+  const refresh=async()=>{try{const c=await fetchCatalog();setCatalog(c);return c;}catch{return null;}};
+  useEffect(()=>{void refresh();},[]);
+  useEffect(()=>{try{localStorage.setItem('bulle-pots-v1',JSON.stringify(items));}catch{}},[items]);
   const [added, setAdded] = useState(false);
   const [filter, setFilter] = useState("Tous");
   const [shown, setShown] = useState<string[]>([]);
@@ -434,7 +447,7 @@ export default function App() {
     let raf = 0;
     const onDown = (e: globalThis.PointerEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest(".bs-rscroll")) return;
+      if (t.closest(".bs-rscroll, button, select, summary, label, input")) return;
       down = true; moved = false; sx = e.clientX; sy = e.clientY; st = performance.now();
     };
     const onMove = (e: globalThis.PointerEvent) => {
@@ -570,17 +583,20 @@ export default function App() {
     };
   }, []);
 
-  const toggleSupp = (i: number) => setSupp((s) => (s.indexOf(i) >= 0 ? s.filter((x) => x !== i) : s.concat([i])));
-  const addToCart = () => {
-    setCart((c) => c + 1);
-    setAdded(true);
-    window.setTimeout(() => setAdded(false), 1600);
+  const size=formatKeys[fmt], allowed=catalog?.sizes[size]?.maxFlavors??1;
+  const count=Math.min(parf+1,allowed);
+  const mixOptions=SLIDES.filter(x=>x.id!==S.id&&!!catalog?.flavors[x.id]);
+  const mix=Array.from({length:Math.max(0,count-1)},(_,i)=>selectedMix[i]??'');
+  const current:Item={size,flavors:[S.id,...mix],extras:supp.map(i=>extraKeys[i]).filter(id=>!!catalog?.extras[id]),qty:1};
+  const canAdd=!!catalog?.enabled&&!!catalog.flavors[S.id]&&mix.every(id=>id&&mixOptions.some(x=>x.id===id))&&new Set(current.flavors).size===current.flavors.length;
+  const toggleSupp=(i:number)=>{if(!catalog?.extras[extraKeys[i]])return;setSupp(s=>s.includes(i)?s.filter(x=>x!==i):[...s,i]);};
+  const insert=(entry:Item)=>{
+    const key=itemKey(entry),known=items.find(l=>itemKey(l)===key);
+    if(cart>=30||(!known&&items.length>=20)||known?.qty===12){setShopMessage('Limite du panier atteinte.');return false;}
+    setItems(rows=>known?rows.map(l=>itemKey(l)===key?{...l,qty:l.qty+1}:l):[...rows,entry]);setShopMessage('Pot ajouté au panier.');return true;
   };
-  const addCard = (id: string) => {
-    setCart((c) => c + 1);
-    setCardAdded(id);
-    window.setTimeout(() => setCardAdded(""), 1400);
-  };
+  const addToCart=()=>{if(canAdd&&insert(current)){setAdded(true);window.setTimeout(()=>setAdded(false),1600);}};
+  const addCard=(id:string)=>{if(catalog?.enabled&&catalog.flavors[id]&&insert({size:'petit',flavors:[id],extras:[],qty:1})){setCardAdded(id);window.setTimeout(()=>setCardAdded(''),1400);}};
   const openMenu = () => {
     const r = rootRef.current;
     setMenuTop(r ? Math.max(0, -r.getBoundingClientRect().top) : 0);
@@ -638,7 +654,7 @@ export default function App() {
             <button className="bs-burger" aria-label="Menu" onClick={openMenu}>
               <i style={{ backgroundColor: H.ink }} /><i style={{ backgroundColor: H.ink }} /><i style={{ backgroundColor: H.ink }} />
             </button>
-            <button className="bs-cta" style={{ backgroundColor: H.cta, color: H.ctaInk }}>COMMANDER{cart > 0 ? <span className="bs-badge" key={cart}>{cart}</span> : null}</button>
+            <button className="bs-cta" onClick={()=>setCartOpen(true)} aria-label={`Ouvrir mon panier (${cart})`} style={{ backgroundColor: H.cta, color: H.ctaInk }}>PANIER{cart > 0 ? <span className="bs-badge" key={cart}>{cart}</span> : null}</button>
           </div>
         </div>
 
@@ -681,7 +697,7 @@ export default function App() {
                   <div className="bs-shadow" />
                   <div className="bs-cupbox" style={{ width: "calc(var(--u)*" + cup.w + ")", height: "calc(var(--u)*" + cup.h + ")", marginLeft: "calc(var(--u)*" + -cup.w / 2 + ")" }}>
                     <div className={swCls} style={{ width: "100%", height: "100%" }}>
-                      <img className="bs-cup" src={IMG[cup.img]} alt={S.title} draggable={false} />
+                      <CupPhoto className="bs-cup" id={S.id} asset={cup.img} alt={S.title}/>
                     </div>
                   </div>
                 </div>
@@ -716,7 +732,7 @@ export default function App() {
             <div data-k="0,0,0.03">
               <div className={swCls}>
                 <p className="bs-desc tr" style={{ color: ink }}>{S.desc}</p>
-                <div className="bs-temp tr" style={{ color: ink }}>{S.temp ? "Aperçu temporaire · la vraie diapo arrive bientôt" : ""}</div>
+                {catalog?.demo&&<small className="bs-temp tr" style={{color:ink}}>Aperçu boutique · tarifs de test</small>}
               </div>
             </div>
 
@@ -724,17 +740,19 @@ export default function App() {
               <div className="bs-ptitle tr" style={{ color: ink }}>Compose ta glace</div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Format</div>
-                {pills(OPT_FORMAT, (i) => i === fmt, setFmt)}
+                {pills(OPT_FORMAT.map((v,i)=>catalog?.sizes[formatKeys[i]]?.label??v), (i) => i === fmt, i=>{setFmt(i);setParf(0);setSelectedMix([]);})}
               </div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Parfums</div>
-                {pills(OPT_PARFUMS, (i) => i === parf, setParf)}
+                {pills(OPT_PARFUMS.slice(0,allowed), (i) => i === count-1, i=>{setParf(i);setSelectedMix([]);})}
+                {mix.map((id,i)=><label className="shop-mix" key={i} style={{color:ink}}>Parfum {i+2}<select value={id} onChange={e=>{const values=[...mix];values[i]=e.target.value;setSelectedMix(values);}}><option value="">Choisir un parfum</option>{mixOptions.filter(x=>!mix.some((y,j)=>j!==i&&y===x.id)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>)}
               </div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Suppléments</div>
-                {pills(OPT_SUPP, (i) => supp.indexOf(i) >= 0, toggleSupp)}
+                {pills(OPT_SUPP.map((v,i)=>catalog?.extras[extraKeys[i]]?v:v+" · indispo."), (i) => supp.indexOf(i) >= 0, toggleSupp)}
               </div>
-              <button className={"bs-add" + (added ? " ok" : "")} style={{ backgroundColor: acc, color: onAcc }} onClick={addToCart}>{added ? "Ajouté au panier ✓" : "Ajouter au panier"}</button>
+              <button className={"bs-add" + (added ? " ok" : "")} style={{ backgroundColor: acc, color: onAcc }} disabled={!canAdd} onClick={addToCart}>{added ? "Ajouté au panier ✓" : "Ajouter au panier"+(catalog?" · "+euros(unit(catalog,current)):"")}</button>
+              <div style={{color:ink}}><FoodInfo product={catalog?.flavors[S.id]}/></div>
             </div>
           </div>
         </div>
@@ -766,13 +784,13 @@ export default function App() {
                 <div className="bs-cimg">
                   <img className="bs-cb" src={IMG[s.card.bits[0]]} alt="" style={{ left: "6%", top: "10%", animation: LEV[i % 4] + " " + (3.4 + (i % 3) * 0.6) + "s ease-in-out " + -i * 0.7 + "s infinite alternate" }} draggable={false} />
                   <img className="bs-cb" src={IMG[s.card.bits[1]]} alt="" style={{ right: "4%", top: "34%", width: "calc(var(--u)*26)", animation: LEV[(i + 2) % 4] + " " + (4 + (i % 3) * 0.5) + "s ease-in-out " + -i * 0.4 + "s infinite alternate" }} draggable={false} />
-                  <img className="cup" src={IMG[s.cup.img]} alt={s.name} draggable={false} />
+                  <CupPhoto className="cup" id={s.id} asset={s.cup.img} alt={s.name}/>
                 </div>
                 <div className="bs-cn">{s.name}</div>
                 <div className="bs-cd">{s.card.desc}</div>
                 <div className="bs-cf">
-                  <span className="bs-px">{PRICE}</span>
-                  <button className={"bs-cadd" + (cardAdded === s.id ? " ok" : "")} onClick={() => addCard(s.id)}>{cardAdded === s.id ? "AJOUTÉ ✓" : "AJOUTER +"}</button>
+                  <span className="bs-px">{catalog?.flavors[s.id]?euros(catalog.sizes.petit.cents):"Non disponible"}</span>
+                  <button className={"bs-cadd" + (cardAdded === s.id ? " ok" : "")} disabled={!catalog?.enabled||!catalog.flavors[s.id]} onClick={() => addCard(s.id)}>{cardAdded === s.id ? "AJOUTÉ ✓" : "AJOUTER +"}</button>
                 </div>
               </div>
             ))}
@@ -807,10 +825,10 @@ export default function App() {
             <div className="bs-ffind">
               <h3>Nous trouver</h3>
               <p>Retrouve bientôt nos glaces artisanales près de chez toi.</p>
-              <p>Adresse à venir</p>
-              <p>Horaires à venir</p>
+              <p>{catalog?.seller.pickupAddress??"Lieu de retrait à venir"}</p>
+              <p>Les créneaux disponibles sont dans le panier.</p>
             </div>
-            <div className="bs-copy">Prototype · contenu temporaire</div>
+            <div className="bs-copy">{catalog?.demo?"Boutique en mode essai · aucun paiement":catalog?.seller.legal??"La Bulle sucrée"}</div>
           </div>
         </div>
 
@@ -820,12 +838,13 @@ export default function App() {
             {SLIDES.map((s, i) => (
               <button key={s.id} className={"bs-th" + (i === idx ? " on" : "")} onClick={() => { setMenu(false); go(i, i > idx ? 1 : -1); }}>
                 <img src={IMG["tex-" + s.id]} alt="" draggable={false} />
-                <span>{s.name}<small>{s.temp ? "Aperçu temporaire" : "Diapo complète"}</small></span>
+                <span>{s.name}</span>
               </button>
             ))}
-            <div className="bs-note">Prototype : seul l'Oreo a sa vraie diapo. Les autres parfums servent à tester le défilement et la vague.</div>
           </div>
         </div>
+        <div className="shop-sr" role="status">{shopMessage}</div>
+        <Checkout open={cartOpen} onClose={()=>setCartOpen(false)} items={items} setItems={setItems} catalog={catalog} refresh={refresh}/>
       </div>
     </div>
   );

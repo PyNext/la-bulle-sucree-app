@@ -2,3 +2,8 @@ src/node_modules/
 src/bundle.js
 src/bulle.canvas.tsx
 src/package-lock.json
+
+/data/
+/shop-config.json
+/.env
+!/src/package-lock.json
