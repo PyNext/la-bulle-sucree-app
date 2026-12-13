@@ -1,0 +1,1 @@
+{ "name": "la-bulle-sucree-app-src", "private": true, "dependencies": { "react": "^18", "react-dom": "^18" }, "devDependencies": { "esbuild": "^0.24" } }
