@@ -62,3 +62,16 @@ test('ingredients arc independently and recenter without jumping on commit',asyn
   assert.deepEqual(ingredientPose(direction-direction,-53),ingredientPose(0,-53));
  }
 });
+test('the color wave starts later and continues after the pot settles',async()=>{
+ const {glazePreview,glazeTiming,glazeTravel}=await import('../src/swipe.mjs');
+ assert.equal(glazePreview(-.24),0);
+ assert.equal(glazePreview(1),.24);
+ assert.equal(glazeTravel(0,119),0);
+ for(const from of [0,-.2,-.5,-1,.3,1]){
+   const preview=glazePreview(from),{delay,duration}=glazeTiming(preview);
+   assert.equal(glazeTravel(preview,0),preview);
+   assert(glazeTravel(preview,Math.abs(from)===1?0:glideDuration(from,from>0?1:-1))<1);
+   assert.equal(glazeTravel(preview,delay+duration),1);
+   for(let ms=1;ms<=delay+duration;ms++) assert(glazeTravel(preview,ms)>=glazeTravel(preview,ms-1));
+ }
+});

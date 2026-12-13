@@ -1,5 +1,5 @@
 import {flushSync} from "react-dom";
-import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration,glazeBox,glazePath,ingredientPose} from "./swipe.mjs";
+import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration,glazeBox,glazePath,glazePreview,glazeTravel,ingredientPose} from "./swipe.mjs";
 import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
 import type {Catalog,Item} from "./checkout";
 import {printPath,tagPath} from "./cupMark";
@@ -204,6 +204,7 @@ const LEV = ["levA", "levB", "levC", "levD"];
 
 export default function App() {
   const [idx,setIdx]=useState(0);
+  const [backdrop,setBackdrop]=useState(0);
   const [override,setOverride]=useState<{index:number;side:number}|null>(null);
   const [menu, setMenu] = useState(false);
   const [menuTop, setMenuTop] = useState(0);
@@ -260,14 +261,13 @@ export default function App() {
 
   const progress=useRef(0);
   const slideFrame=useRef(0);
-  const selectedTarget=useRef<number|null>(null);
-  const S=SLIDES[idx], B=S;
+  const S=SLIDES[idx], B=SLIDES[backdrop];
   const {ink,accent:acc,onAccent:onAcc}=S;
   const windows=windowFor(idx,SLIDES.length,override);
 
   const paintSlide=useCallback((value:number)=>{
     progress.current=value;
-    const hero=heroRef.current,svg=glazeRef.current,main=glazeMain.current,foam=glazeFoam.current;
+    const hero=heroRef.current;
     if(!hero)return;
     hero.style.setProperty("--bs-swipe-x",(value*100)+"%");
     for(const layer of hero.querySelectorAll<HTMLElement>(".bs-ingredient-layer")){
@@ -277,39 +277,57 @@ export default function App() {
       layer.style.transform=value===0?"":`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
       layer.style.setProperty("--bs-garnish-tilt",value===0?"0deg":tilt.toFixed(2)+"deg");
     }
-    const amount=Math.abs(value);
+    if(value===0)hero.style.removeProperty("--bs-panel-effect");
+    else hero.style.setProperty("--bs-panel-effect","blur("+(7*Math.sin(Math.PI*Math.abs(value))).toFixed(2)+"px)");
+  },[]);
+  const paintGlaze=useCallback((amount:number,target:number)=>{
+    const svg=glazeRef.current,main=glazeMain.current,foam=glazeFoam.current;
     if(!svg||!main||!foam)return;
     if(amount===0){
       svg.style.visibility="hidden";
-      hero.style.removeProperty("--bs-panel-effect");
       return;
     }
-    const s=SLIDES[selectedTarget.current??wrapIndex(idxRef.current+(value<0?1:-1),SLIDES.length)];
+    const s=SLIDES[target];
     main.setAttribute("fill",s.bg);foam.setAttribute("fill",s.accent);
     main.setAttribute("d",glazePath(amount));
     foam.setAttribute("d",glazePath(amount,21+13*Math.sin(Math.PI*amount)));
     svg.style.visibility="visible";
-    hero.style.setProperty("--bs-panel-effect","blur("+(7*Math.sin(Math.PI*amount)).toFixed(2)+"px)");
   },[]);
-  const glide=useCallback((destination:number,commit?:()=>void)=>{
+  const glide=useCallback((destination:number,commit?:()=>void,next?:number)=>{
     const hero=heroRef.current;
     const from=progress.current;
-    if(!hero){commit?.();return;}
+    if(!hero){commit?.();if(next!==undefined)setBackdrop(next);return;}
     busy.current=true;hero.dataset.swiping="true";
-    const finish=()=>{
-      if(commit)commit();
-      else paintSlide(0);
-      delete hero.dataset.swiping;busy.current=false;
+    const preview=glazePreview(from);
+    const duration=Math.abs(destination-from)<.0001?0:glideDuration(from,destination);
+    const started=performance.now(),reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const neighbor=wrapIndex(idxRef.current+(from<0?1:-1),SLIDES.length);
+    let potDone=false;
+    const finishPot=()=>{
+      if(commit)commit();else paintSlide(0);
+      potDone=true;
+      delete hero.dataset.swiping;
     };
-    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches||Math.abs(destination-from)<.0001){finish();return;}
-    const duration=glideDuration(from,destination),started=performance.now();
+    const finish=()=>{
+      if(!potDone)finishPot();
+      if(next!==undefined)flushSync(()=>setBackdrop(next));
+      paintGlaze(0,next??neighbor);
+      busy.current=false;
+    };
+    if(reduced){finish();return;}
     const frame=(now:number)=>{
       const elapsed=now-started;
-      paintSlide(glideStep(from,destination,elapsed,duration));
-      if(elapsed<duration)slideFrame.current=requestAnimationFrame(frame);else finish();
+      if(!potDone){
+        if(elapsed>=duration)finishPot();
+        else paintSlide(glideStep(from,destination,elapsed,duration));
+      }
+      const amount=next===undefined?glazePreview(progress.current):glazeTravel(preview,elapsed);
+      paintGlaze(amount,next??neighbor);
+      if(potDone&&(next===undefined||amount===1))finish();
+      else slideFrame.current=requestAnimationFrame(frame);
     };
     slideFrame.current=requestAnimationFrame(frame);
-  },[paintSlide]);
+  },[paintGlaze,paintSlide]);
   const go=useCallback((n:number,d:number)=>{
     const current=idxRef.current,next=wrapIndex(n,SLIDES.length),side=d<0?-1:1;
     if(busy.current||next===current)return false;
@@ -317,15 +335,13 @@ export default function App() {
       // A direct tap can pick any flavor; prepare that neighbor before moving the belt.
       flushSync(()=>setOverride({index:next,side}));
     }
-    selectedTarget.current=next;
     glide(-side,()=>{
       // Recenter only when the exact destination is fully visible. Reordering it and
       // resetting the belt happen together before the browser can paint another frame.
       idxRef.current=next;
       flushSync(()=>{setIdx(next);setOverride(null);});
       paintSlide(0);
-      selectedTarget.current=null;
-    });
+    },next);
     return true;
   },[glide,paintSlide]);
   const goRef=useRef(go);
@@ -453,7 +469,9 @@ export default function App() {
       pointer.axis??=lockAxis(dx,dy);
       if(pointer.axis==="x"&&!motion.matches){
         hero.dataset.swiping="true";
-        paintSlide(dragProgress(dx,hero.clientWidth));
+        const value=dragProgress(dx,hero.clientWidth);
+        paintSlide(value);
+        paintGlaze(glazePreview(value),wrapIndex(idxRef.current+(value<0?1:-1),SLIDES.length));
       }
     };
     const stop=(e:globalThis.PointerEvent)=>{

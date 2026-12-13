@@ -30,7 +30,19 @@ export function glideStep(from,to,elapsed,duration){
 export function glideDuration(from,to){return Math.round((to===0?145:325)+(to===0?110:260)*Math.abs(to-from));}
 
 
-// The color effect reads the belt's progress: it has no timer of its own.
+// Keep the first quarter of the finger movement clear; a long drag only previews the wave.
+export function glazePreview(drag){
+ return .24*Math.max(0,Math.min(1,(Math.abs(drag)-.25)/.75));
+}
+export function glazeTiming(preview){
+ return {delay:preview>0?0:120,duration:Math.round(740*(1-preview))};
+}
+export function glazeTravel(preview,elapsed){
+ const {delay,duration}=glazeTiming(preview);
+ const t=Math.max(0,Math.min(1,(elapsed-delay)/duration));
+ return t===1?1:preview+(1-preview)*t;
+}
+
 export const glazeBox=Object.freeze({width:390,height:900});
 export function glazeEdge(progress,x,extra=0){
  const t=Math.max(0,Math.min(1,progress)), phase=t*Math.PI*1.35;
