@@ -37,13 +37,14 @@
 @keyframes levC{0%{transform:translateY(0) rotate(0deg);}100%{transform:translateY(calc(var(--u)*-6)) rotate(7deg);}}
 @keyframes levD{0%{transform:translateY(0) rotate(0deg);}100%{transform:translateY(calc(var(--u)*-10)) rotate(-5deg);}}
 @keyframes pop{0%{transform:scale(0);}100%{transform:scale(1);}}
-.bs-sw{transition:transform .26s cubic-bezier(.5,0,.9,.6),opacity .22s ease-in;}
-.bs-sw.out.d1{transform:translateX(calc(var(--u)*-70)) scale(.82);opacity:0;}
-.bs-sw.out.d-1{transform:translateX(calc(var(--u)*70)) scale(.82);opacity:0;}
-.bs-sw.in{animation:inR .7s cubic-bezier(.34,1.56,.64,1) both;}
-.bs-sw.in.d-1{animation-name:inL;}
-@keyframes inR{from{opacity:0;transform:translateX(calc(var(--u)*80)) scale(.78);}to{opacity:1;transform:none;}}
-@keyframes inL{from{opacity:0;transform:translateX(calc(var(--u)*-80)) scale(.78);}to{opacity:1;transform:none;}}
+.bs-sw{transform:translate3d(var(--bs-drag-x,0px),0,0);transition:transform var(--bs-leave,210ms) cubic-bezier(.22,.55,.42,1),opacity var(--bs-leave,210ms) ease-out;}
+.bs-dragging .bs-sw{transition:none;}
+.bs-sw.out{transform:translate3d(var(--bs-exit-x,-185px),0,0);opacity:0;}
+/* No overshoot: horizontal position and opacity only approach their final values. */
+.bs-sw.in{animation:bsSlideIn var(--bs-enter,435ms) cubic-bezier(.20,.65,.36,1) both;}
+.bs-sw.in.from-right{--bs-enter-x:calc(var(--u)*92);}
+.bs-sw.in.from-left{--bs-enter-x:calc(var(--u)*-92);}
+@keyframes bsSlideIn{from{opacity:0;transform:translate3d(var(--bs-enter-x,0px),0,0);}to{opacity:1;transform:translate3d(0,0,0);}}
 .bs-rounds{margin-top:calc(var(--u)*4);}
 .bs-rscroll{position:relative;display:flex;gap:calc(var(--u)*8);overflow-x:auto;overflow-y:hidden;padding:calc(var(--u)*6) calc(50% - var(--u)*27);scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;}
 .bs-rscroll::-webkit-scrollbar{display:none;}

@@ -1,3 +1,4 @@
+import {slideTiming,lockAxis,slideDirection,dragOffset,offscreenOffset} from "./swipe.mjs";
 import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
 import type {Catalog,Item} from "./checkout";
 import {printPath,tagPath} from "./cupMark";
@@ -262,7 +263,6 @@ export default function App() {
   const busy = useRef(false);
   const autoRef = useRef(false);
   const hdrRef = useRef<"hero" | "light" | "dark">("hero");
-  const target = useRef({ px: 0, py: 0, tx: 0, ty: 0 });
   const timers = useRef<number[]>([]);
 
   const S = SLIDES[view];
@@ -288,7 +288,7 @@ export default function App() {
     foam.setAttribute("fill-opacity", "0.35");
     wave.style.display = "block";
     const t0 = performance.now();
-    const DUR = 950;
+    const DUR = slideTiming.wave;
     const wy = (x: number, ph: number) =>
       A * 0.5 * Math.sin((x / W) * Math.PI * 3 + ph) + A * 0.26 * Math.sin((x / W) * Math.PI * 6.4 - ph * 1.7) + A * 0.12 * Math.sin((x / W) * Math.PI * 11 + ph * 2.6);
     const build = (yb: number, ph: number, extra: number) => {
@@ -313,24 +313,33 @@ export default function App() {
     requestAnimationFrame(frame);
   }, []);
 
-  const go = useCallback((n: number, d: number) => {
-    const next = ((n % SLIDES.length) + SLIDES.length) % SLIDES.length;
-    if (busy.current || next === idxRef.current) return;
-    busy.current = true;
-    idxRef.current = next;
+  const go=useCallback((n:number,d:number)=>{
+    const next=((n%SLIDES.length)+SLIDES.length)%SLIDES.length,hero=heroRef.current;
+    if(busy.current||next===idxRef.current)return false;
+    const commit=()=>{setView(next);setThemeIdx(next);};
+    idxRef.current=next;
     setIdx(next);
-    setDir(d);
-    setBlur(true);
-    setPhase("out");
-    startWave(next, () => {
-      // couleur de fond posée en direct sur le hero, avant de retirer la vague
-      if (heroRef.current) heroRef.current.style.backgroundColor = SLIDES[next].bg;
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      hero?.style.removeProperty("--bs-drag-x");commit();setBase(next);return true;
+    }
+    busy.current=true;
+    hero?.style.setProperty("--bs-exit-x",offscreenOffset(d,hero.clientWidth)+"px");
+    setDir(d);setPhase("out");setBlur(true);
+    startWave(next,()=>{
+      if(hero)hero.style.backgroundColor=SLIDES[next].bg;
       setBase(next);
     });
-    timers.current.push(window.setTimeout(() => { setView(next); setThemeIdx(next); setPhase("in"); }, 280));
-    timers.current.push(window.setTimeout(() => { setBlur(false); }, 900));
-    timers.current.push(window.setTimeout(() => { setPhase("idle"); busy.current = false; }, 1050));
-  }, [startWave]);
+    timers.current.push(window.setTimeout(()=>{
+      // L'ancien parfum a déjà disparu : on efface le déplacement du doigt ici, pas au lâcher.
+      hero?.style.removeProperty("--bs-drag-x");
+      commit();setPhase("in");setBlur(false);
+    },slideTiming.leave+16));
+    timers.current.push(window.setTimeout(()=>{
+      timers.current=[];
+      setPhase("idle");busy.current=false;
+    },slideTiming.settle));
+    return true;
+  },[startWave]);
 
   const goRef = useRef(go);
   goRef.current = go;
@@ -437,62 +446,41 @@ export default function App() {
     return () => car.removeEventListener("scroll", upd);
   }, []);
 
-  // Swipe (hero) + parallaxe + effets liés au scroll + inclinaison
+  // Glissement horizontal et effets liés au défilement vertical
   useEffect(() => {
     const root = rootRef.current;
     const hero = heroRef.current;
     if (!root || !hero) return;
-    let sx = 0, sy = 0, down = false, moved = false, st = 0;
-    const cur = { px: 0, py: 0, sy: 0 };
-    let raf = 0;
-    const onDown = (e: globalThis.PointerEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest(".bs-rscroll, button, select, summary, label, input")) return;
-      down = true; moved = false; sx = e.clientX; sy = e.clientY; st = performance.now();
+    let pointer:{id:number;x:number;y:number;started:number;axis:"x"|"y"|null}|null=null;
+    const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const cur={sy:0};
+    let raf=0;
+    const onDown=(e:globalThis.PointerEvent)=>{
+      const t=e.target as Element;
+      if(!e.isPrimary||e.button!==0||busy.current||t.closest(".bs-rscroll, button, select, summary, label, input, a"))return;
+      pointer={id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),axis:null};
     };
-    const onMove = (e: globalThis.PointerEvent) => {
-      if (!down) return;
-      const dx = e.clientX - sx;
-      const dy = e.clientY - sy;
-      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) moved = true;
-      if (moved) target.current.px = clamp(dx / 90, -1, 1);
-    };
-    const onUp = (e: globalThis.PointerEvent) => {
-      if (!down) return;
-      down = false;
-      const dx = e.clientX - sx;
-      const dy = e.clientY - sy;
-      target.current.px = 0;
-      const fast = performance.now() - st < 350 && Math.abs(dx) > 28;
-      if (moved && Math.abs(dx) > Math.abs(dy) * 1.2 && (Math.abs(dx) > 55 || fast)) {
-        goRef.current(idxRef.current + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    const onMove=(e:globalThis.PointerEvent)=>{
+      if(!pointer||e.pointerId!==pointer.id)return;
+      const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
+      pointer.axis??=lockAxis(dx,dy);
+      if(pointer.axis==="x"&&!motion.matches){
+        hero.classList.add("bs-dragging");
+        hero.style.setProperty("--bs-drag-x",dragOffset(dx,hero.clientWidth)+"px");
       }
     };
-    const onCancel = () => { down = false; target.current.px = 0; };
-    hero.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-
-    const onTilt = (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null) return;
-      target.current.tx = clamp(e.gamma / 25, -1, 1);
-      target.current.ty = clamp((e.beta - 50) / 25, -1, 1);
+    const stop=(e:globalThis.PointerEvent)=>{
+      if(!pointer||e.pointerId!==pointer.id)return;
+      const p=pointer;pointer=null;hero.classList.remove("bs-dragging");
+      const d=e.type==="pointerup"&&p.axis==="x"?slideDirection(e.clientX-p.x,e.clientY-p.y,performance.now()-p.started):0;
+      if(d&&goRef.current(idxRef.current+d,d))return;
+      // Seul un geste annulé ou trop court rejoint le parfum de départ.
+      hero.style.removeProperty("--bs-drag-x");
     };
-    let tiltOn = false;
-    const enableTilt = () => {
-      if (tiltOn) return;
-      tiltOn = true;
-      try {
-        const DOE = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
-        if (DOE && typeof DOE.requestPermission === "function") {
-          DOE.requestPermission().then((r: string) => { if (r === "granted") window.addEventListener("deviceorientation", onTilt); }).catch(() => {});
-        } else {
-          window.addEventListener("deviceorientation", onTilt);
-        }
-      } catch (_err) { /* inclinaison indisponible */ }
-    };
-    hero.addEventListener("pointerup", enableTilt, { once: true });
+    hero.addEventListener("pointerdown",onDown);
+    window.addEventListener("pointermove",onMove);
+    window.addEventListener("pointerup",stop);
+    window.addEventListener("pointercancel",stop);
 
     const loop = () => {
       const r = root.getBoundingClientRect();
@@ -500,17 +488,10 @@ export default function App() {
       const emb = embeddedRef.current; // dans un cadre aussi haut que la page (Page) : la position vient des sondes IO
       const scrolledRaw = emb ? embScrollRef.current : -r.top;
       const scrolled = clamp(scrolledRaw, -60, 400);
-      const t = target.current;
-      cur.px += (t.px - cur.px) * 0.12;
-      cur.py += (t.py - cur.py) * 0.12;
-      cur.sy += (scrolled - cur.sy) * 0.18;
-      const ox = cur.px + t.tx * 0.9;
-      const oy = t.ty * 0.9;
-      const els = hero.querySelectorAll<HTMLElement>("[data-k]");
-      els.forEach((el) => {
-        const k = (el.getAttribute("data-k") || "0,0,0").split(",");
-        const kx = parseFloat(k[0]), ky = parseFloat(k[1]), ks = parseFloat(k[2]);
-        el.style.transform = "translate3d(" + (ox * kx).toFixed(2) + "px," + (oy * ky + cur.sy * ks).toFixed(2) + "px,0)";
+      cur.sy+=(scrolled-cur.sy)*.18;
+      hero.querySelectorAll<HTMLElement>("[data-k]").forEach(el=>{
+        const ks=Number((el.getAttribute("data-k")||"0,0,0").split(",")[2]);
+        el.style.transform="translate3d(0,"+(cur.sy*ks).toFixed(2)+"px,0)";
       });
       {
         // en-tête collant : seulement possible si la page défile elle-même ; couleurs selon la section sous lui
@@ -577,9 +558,8 @@ export default function App() {
       cancelAnimationFrame(raf);
       hero.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("deviceorientation", onTilt);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
     };
   }, []);
 
@@ -608,7 +588,7 @@ export default function App() {
     "data-rid": id,
   });
 
-  const swCls = "bs-sw" + (phase === "out" ? " out" : phase === "in" ? " in" : "") + " d" + dir;
+  const swCls = "bs-sw" + (phase === "out" ? " out" : phase === "in" ? " in" : "") + (dir<0?" from-left":" from-right");
   const wmSize = Math.min(130, 345 / (S.wm.length * 0.71));
   const cup = S.cup;
   const H = hdr === "hero"
@@ -635,7 +615,7 @@ export default function App() {
   const ingNode = (p: Pos, i: number, k: string) => (
     <div key={k + i} data-k={p.front ? (-10 - (i % 3) * 3) + ",-8," + (-0.08 - (i % 3) * 0.05).toFixed(2) : (7 + (i % 3) * 2) + ",5," + (0.1 + (i % 3) * 0.04).toFixed(2)} className="bs-par" style={{ left: 0, top: 0, width: "100%", height: "100%" }}>
       <div className="bs-ing" style={{ left: (p.x / 390) * 100 + "%", top: (p.y / 300) * 100 + "%", width: (p.w * S.ingScale / 390) * 100 + "%", marginLeft: (-p.w * S.ingScale / 2 / 390) * 100 + "%" }}>
-        <div className={swCls} style={{ animationDelay: i * 40 + "ms" }}>
+        <div className={swCls}>
           <div style={{ animation: LEV[i % 4] + " " + p.dur + "s ease-in-out " + p.delay + "s infinite alternate", willChange: "transform" }}>
             <img src={IMG[S.ing[i]]} alt="" style={{ transform: "rotate(" + p.rot + "deg)" }} draggable={false} />
           </div>
@@ -658,7 +638,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="bs-hero" ref={heroRef} style={{ backgroundColor: B.bg }}>
+        <div className="bs-hero" ref={heroRef} style={{ backgroundColor:B.bg,"--bs-leave":slideTiming.leave+"ms","--bs-enter":slideTiming.enter+"ms" } as CSSProperties}>
           <div className="bs-wave" ref={waveRef}>
             <svg ref={svgRef} preserveAspectRatio="none" viewBox="0 0 390 735">
               <path ref={foamRef} d="" />
