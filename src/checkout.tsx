@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from "react";
-import {demoConfig,coversPostcode} from "../shop/config.mjs";
+import {demoConfig,coversPostcode,formatKeys} from "../shop/config.mjs";
 export type Item={size:string;flavors:string[];extras:string[];qty:number};
 type Product={label:string,cents?:number,ingredients:string|null,allergens:string[]|null,details:string|null};
-export type Catalog={staticPreview?:boolean,demo:boolean,enabled:boolean,seller:{name:string,pickupAddress:string,email:string,legal:string,privacy:string,terms:string},delivery:null|{postcodes:string[],cents:number,radiusKm:number},sizes:Record<string,{cents:number,label:string,quantity:string,maxFlavors:number}>,flavors:Record<string,Product>,extras:Record<string,Product>,slots:{id:string,method:string,date:string,from:string,to:string,orderBy?:string,remainingPots?:number|null}[]};
-export const formatKeys=['petit','moyen','grand'],extraKeys=['chantilly','coulis','eclats'];
+export type Catalog={staticPreview?:boolean,demo:boolean,enabled:boolean,seller:{name:string,pickupAddress:string,email:string,legal:string,privacy:string,terms:string},delivery:null|{postcodes:string[],cents:number,radiusKm:number},sizes:Record<string,{cents:number,label:string,quantity:string,netMl:number,maxFlavors:number}>,flavors:Record<string,Product>,extras:Record<string,Product>,slots:{id:string,method:string,date:string,from:string,to:string,orderBy?:string,remainingMl?:number|null}[]};
+export {formatKeys};
+export const extraKeys=['chantilly','coulis','eclats'];
 export const euros=(n:number)=>new Intl.NumberFormat('fr-BE',{style:'currency',currency:'EUR'}).format(n/100);
 export const unit=(c:Catalog,i:Item)=> (c.sizes[i.size]?.cents??0)+i.extras.reduce((a,x)=>a+(c.extras[x]?.cents??0),0);
 export const itemKey=(i:Item)=>JSON.stringify([i.size,i.flavors,i.extras]);
@@ -24,7 +25,7 @@ export function Checkout({open,onClose,items,setItems,catalog,refresh}:{open:boo
  const available=c?.slots.filter(x=>x.method===method)??[];
  const chosen=available.find(x=>x.id===slot), isDelivery=method==='delivery';
  const inZone=!isDelivery||coversPostcode(c?.delivery,postcode);
- const notEnough=chosen?.remainingPots!=null&&items.reduce((n,l)=>n+l.qty,0)>chosen.remainingPots;
+ const notEnough=chosen?.remainingMl!=null&&items.reduce((n,l)=>n+l.qty*(c?.sizes[l.size]?.netMl??0),0)>chosen.remainingMl;
  const day=(date:string)=>new Intl.DateTimeFormat('fr-BE',{dateStyle:'full',timeZone:'UTC'}).format(new Date(date+'T12:00Z'));
  const invalid=!!c&&items.some(i=>!c.sizes[i.size]||i.flavors.length>c.sizes[i.size].maxFlavors||i.flavors.some(id=>!c.flavors[id])||i.extras.some(id=>!c.extras[id]));
  const step=(index:number,delta:number)=>setItems(list=>list.map((i,n)=>n===index?{...i,qty:Math.min(12,i.qty+delta)}:i).filter(i=>i.qty>0));
@@ -52,7 +53,7 @@ export function Checkout({open,onClose,items,setItems,catalog,refresh}:{open:boo
    {receipt?<section role="status"><p><b>Référence : {receipt.reference}</b></p><p>{day(receipt.slot.date)} de {receipt.slot.from} à {receipt.slot.to} · {euros(receipt.totalCents)}</p><p>{receipt.method==='pickup'?c?.seller.pickupAddress:(receipt.preview?'Tournée du samedi · adresse fictive':'Tournée du samedi · adresse indiquée')}</p><p>{receipt.preview?'Aucune commande réelle n’a été créée. Cette référence est fictive.':'Paiement à la remise. Garde cette référence. Ta demande est reçue, pas encore acceptée par la boutique.'}</p>{c?.seller.email&&<p>Contact : {c.seller.email}</p>}</section>:<>
    {!c&&<p>Impossible de joindre la boutique. <button type="button" onClick={()=>void refresh()}>Réessayer</button></p>}
    {!items.length?<p>Ton panier est vide.</p>:<ul className="shop-lines">
-     {items.map((l,i)=><li key={itemKey(l)}><div><b>{l.flavors.map(id=>c?.flavors[id]?.label??id).join(' + ')}</b><small>{c?.sizes[l.size]?.label??l.size} {c?.sizes[l.size]?.quantity?'· '+c.sizes[l.size].quantity:''}{l.extras.length?' · '+l.extras.map(id=>c?.extras[id]?.label??id).join(', '):''}</small></div><div className="shop-line-price"><span>{c?euros(unit(c,l)*l.qty):''}</span><div><button type="button" disabled={busy} aria-label={'Diminuer la quantité du pot '+(i+1)} onClick={()=>step(i,-1)}>−</button><span>{l.qty}</span><button type="button" disabled={busy||l.qty>=12} aria-label={'Augmenter la quantité du pot '+(i+1)} onClick={()=>step(i,1)}>+</button></div></div></li>)}
+     {items.map((l,i)=><li key={itemKey(l)}><div><b>{l.flavors.map(id=>c?.flavors[id]?.label??id).join(' + ')}</b><small>{c?.sizes[l.size]?.label??l.size} {c?.sizes[l.size]?.quantity&&c.sizes[l.size].quantity!==c.sizes[l.size].label?'· '+c.sizes[l.size].quantity:''}{l.extras.length?' · '+l.extras.map(id=>c?.extras[id]?.label??id).join(', '):''}</small></div><div className="shop-line-price"><span>{c?euros(unit(c,l)*l.qty):''}</span><div><button type="button" disabled={busy} aria-label={'Diminuer la quantité du pot '+(i+1)} onClick={()=>step(i,-1)}>−</button><span>{l.qty}</span><button type="button" disabled={busy||l.qty>=12} aria-label={'Augmenter la quantité du pot '+(i+1)} onClick={()=>step(i,1)}>+</button></div></div></li>)}
    </ul>}
    {invalid&&<p role="alert">Un article n’est plus disponible. Retire-le du panier pour continuer.</p>}
    {items.length>0&&c&&<form onSubmit={submit}>
@@ -67,7 +68,7 @@ export function Checkout({open,onClose,items,setItems,catalog,refresh}:{open:boo
        <label>{isDelivery?'Tournée':'Créneau'}<select required value={slot} onChange={e=>setSlot(e.target.value)}><option value="">Choisir un créneau</option>{available.map(s=><option key={s.id} value={s.id}>{day(s.date)} · {s.from}–{s.to}</option>)}</select></label>
        {!available.length&&<p>{isDelivery?'Aucune tournée disponible pour le moment.':'Aucun créneau disponible.'}</p>}
        {chosen?.orderBy&&isDelivery&&<p>Commande possible jusqu’au {day(chosen.orderBy.slice(0,10))} à {chosen.orderBy.slice(11)}.</p>}
-       {notEnough&&<p role="status">Il reste {chosen?.remainingPots} pot(s) sur cette tournée. Ajuste ton panier.</p>}
+       {notEnough&&<p role="status">Il reste {((chosen?.remainingMl??0)/1000).toLocaleString('fr-BE')} L sur cette tournée. Ajuste ton panier.</p>}
        {!c.demo&&<><label>Nom<input name="name" autoComplete="name" maxLength={100} minLength={2} required/></label><label>E-mail<input name="email" type="email" autoComplete="email" maxLength={180} required/></label><label>Téléphone {method==='pickup'?'(facultatif)':''}<input name="phone" type="tel" autoComplete="tel" maxLength={30} required={method==='delivery'}/></label></>}
        {isDelivery&&!c.demo&&<><label>Rue et numéro<input name="street" autoComplete="street-address" required maxLength={150}/></label><label>Commune<input name="city" autoComplete="address-level2" required maxLength={100}/></label></>}
        <details><summary>Ingrédients et allergènes du panier</summary>{[...new Set(items.flatMap(x=>x.flavors.map(id=>'f:'+id).concat(x.extras.map(id=>'e:'+id))))].map(key=><FoodInfo key={key} product={key.startsWith('f:')?c.flavors[key.slice(2)]:c.extras[key.slice(2)]}/>)}</details>

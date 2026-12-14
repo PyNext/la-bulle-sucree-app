@@ -1,5 +1,11 @@
 export const names={oreo:'Oreo Crémeux',vanille:'Vanille Pure',chocolat:'Chocolat Intense',snickers:'Snickers Croquant',caramel:'Caramel beurre salé',cookie:'Pâte à cookie',speculoos:'Spéculoos Épicé',popcorn:'Popcorn Caramel',noisette:'Noisette Torréfiée'};
 export const keyNames={chantilly:'Chantilly',coulis:'Coulis',eclats:'Éclats'};
+const formats={
+ '500ml':{label:'500 ml',cents:800,maxFlavors:1,quantity:'500 ml',netMl:500},
+ '1l':{label:'1 L',cents:1600,maxFlavors:2,quantity:'1 L',netMl:1000},
+ '6l':{label:'6 L',cents:9600,maxFlavors:2,quantity:'6 L',netMl:6000},
+};
+export const formatKeys=Object.freeze(Object.keys(formats));
 const ymd=x=>x.toISOString().slice(0,10);
 export function calendarDate(value){
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
@@ -23,11 +29,11 @@ export function demoConfig(now=new Date()){
  const nextSaturday=(6-d.getUTCDay()+7)%7||7;
  for(const add of [nextSaturday,nextSaturday+7]){
    const saturday=new Date(d),friday=new Date(d);saturday.setUTCDate(d.getUTCDate()+add);friday.setUTCDate(d.getUTCDate()+add-1);
-   const date=ymd(saturday),slot={id:date+'-tournee',date,from:'14:00',to:'18:00',orderBy:ymd(friday)+' 18:00',method:'delivery',capacity:8,potCapacity:24};
+   const date=ymd(saturday),slot={id:date+'-tournee',date,from:'14:00',to:'18:00',orderBy:ymd(friday)+' 18:00',method:'delivery',capacity:8,volumeCapacityMl:12000};
    if(slotOpenUntil(slot)>localMinute(now))slots.push(slot);
  }
  return {demo:true,enabled:true,seller:{name:'La Bulle sucrée (démo)',pickupAddress:'Lieu de retrait fictif',email:'',legal:'',privacy:'',terms:''},delivery:{postcodes:['0001'],cents:450,radiusKm:20},
- sizes:{petit:{label:'Petit pot',cents:350,maxFlavors:1,quantity:'100 ml'},moyen:{label:'Moyen',cents:550,maxFlavors:2,quantity:'180 ml'},grand:{label:'Grand',cents:800,maxFlavors:3,quantity:'250 ml'}},
+ sizes:structuredClone(formats),
  flavors:Object.fromEntries(Object.entries(names).map(([id,label])=>[id,{label,active:true,ingredients:null,allergens:null,details:null}])),
  extras:Object.fromEntries(Object.entries(keyNames).map(([id,label])=>[id,{label,cents:75,active:true,ingredients:null,allergens:null,details:null}])),slots};
 }
@@ -43,7 +49,7 @@ export function validateLive(c,env){
  if(c.foodInfoReviewed!==true)missing.push('fiches alimentaires vérifiées');
  if(!c.flavors||!Object.values(c.flavors).some(v=>v.active===true)) missing.push('au moins un parfum actif');
  for(const [id,p] of [...Object.entries(c.flavors??{}),...Object.entries(c.extras??{})])if(p.active===true&&(!present(p.label)||!present(p.ingredients)||!Array.isArray(p.allergens)||!p.allergens.every(present)||!present(p.details)))missing.push('fiche : '+id);
- for(const k of ['petit','moyen','grand']){const p=c.sizes?.[k];if(!p||!price(p.cents)||!present(p.label)||!present(p.quantity)||![1,2,3].includes(p.maxFlavors))missing.push('format : '+k);}
+ for(const k of formatKeys){const p=c.sizes?.[k];if(!p||!price(p.cents)||!present(p.label)||!present(p.quantity)||p.netMl!==formats[k].netMl||![1,2,3].includes(p.maxFlavors))missing.push('format : '+k);}
  if(Object.values(c.extras??{}).some(p=>p.active===true&&!price(p.cents)))missing.push('tarif supplément');
  if(!c.slots?.length)missing.push('créneau de retrait ou tournée');
  const slotIds=new Set(),deliveryDays=new Set();
@@ -51,7 +57,7 @@ export function validateLive(c,env){
    if(s.method==='delivery'){
      if(!c.delivery||calendarDate(s.date)?.getUTCDay()!==6||deliveryDays.has(s.date))missing.push('une seule tournée par samedi');
      deliveryDays.add(s.date);
-     if(!Number.isInteger(s.potCapacity)||s.potCapacity<1||s.potCapacity>500)missing.push('limite de pots par tournée');
+     if(!Number.isInteger(s.volumeCapacityMl)||s.volumeCapacityMl<500||s.volumeCapacityMl>250000)missing.push('limite de litres par tournée');
      if(typeof s.orderBy!=='string'||!calendarDate(s.orderBy.slice(0,10))||!/^ ([01]\d|2[0-3]):[0-5]\d$/.test(s.orderBy.slice(10))||s.orderBy>=s.date+' '+s.from)missing.push('heure limite avant la tournée');
    }
  }

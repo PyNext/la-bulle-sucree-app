@@ -8,28 +8,28 @@ export function createOrders(dbFile, config, clock=()=>new Date()){
  const db=new DatabaseSync(dbFile);
  db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS orders (reference TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, payload_hash TEXT NOT NULL, created TEXT NOT NULL, slot_id TEXT NOT NULL, data TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('received','accepted','ready','completed','cancelled'))); CREATE INDEX IF NOT EXISTS orders_slot ON orders(slot_id,status);");
  const taken=db.prepare("SELECT count(*) AS n FROM orders WHERE slot_id=? AND status <> 'cancelled'");
- const sold=db.prepare("SELECT coalesce(sum(json_extract(l.value,'$.qty')),0) AS n FROM orders, json_each(orders.data,'$.lines') AS l WHERE slot_id=? AND status <> 'cancelled'");
- const remaining=s=>s.potCapacity==null?null:Math.max(0,s.potCapacity-sold.get(s.id).n);
+ const sold=db.prepare("SELECT coalesce(sum(json_extract(l.value,'$.qty') * coalesce(json_extract(l.value,'$.netMl'), CASE json_extract(l.value,'$.size') WHEN 'petit' THEN 100 WHEN 'moyen' THEN 180 WHEN 'grand' THEN 250 ELSE 500 END)),0) AS n FROM orders, json_each(orders.data,'$.lines') AS l WHERE slot_id=? AND status <> 'cancelled'");
+ const remaining=s=>s.volumeCapacityMl==null?null:Math.max(0,s.volumeCapacityMl-sold.get(s.id).n);
  const saleSlots=()=>{const now=localMinute(clock());return config.slots.filter(s=>slotOpenUntil(s)>now&&(s.method==='pickup'||config.delivery)&&taken.get(s.id).n<s.capacity&&remaining(s)!==0);};
- const publicSlot=({capacity,potCapacity,...s})=>s;
+ const publicSlot=({capacity,volumeCapacityMl,...s})=>s;
  function catalog(){
    return {demo:config.demo,enabled:config.enabled,seller:config.seller,delivery:config.delivery?{postcodes:config.delivery.postcodes,cents:config.delivery.cents,radiusKm:config.delivery.radiusKm}:null,sizes:config.sizes,
      flavors:Object.fromEntries(Object.entries(config.flavors).filter(([,v])=>v.active===true)),extras:Object.fromEntries(Object.entries(config.extras).filter(([,v])=>v.active===true)),
-     slots:saleSlots().map(s=>({...publicSlot(s),remainingPots:remaining(s)}))};
+     slots:saleSlots().map(s=>({...publicSlot(s),remainingMl:remaining(s)}))};
  }
  function itemsValue(items){
    if(!Array.isArray(items)||!items.length||items.length>20)throw problem(400,'Ajoute entre 1 et 20 lignes à ton panier.');
-   let units=0,subtotal=0;
+   let units=0,totalMl=0,subtotal=0;
    const lines=items.map(x=>{
      const s=own(config.sizes,x?.size);
      if(!s||!Array.isArray(x?.flavors)||!x.flavors.length||x.flavors.length>s.maxFlavors||new Set(x.flavors).size!==x.flavors.length||!Array.isArray(x.extras)||x.extras.length>3||new Set(x.extras).size!==x.extras.length||!Number.isInteger(x.qty)||x.qty<1||x.qty>12)throw problem(400,'Une ligne du panier n’est plus valide.');
      const flavors=x.flavors.map(id=>{const p=own(config.flavors,id);if(p?.active!==true)throw problem(409,'Un parfum du panier n’est plus disponible.');return p.label;});
      const extras=x.extras.map(id=>{const e=own(config.extras,id);if(e?.active!==true)throw problem(409,'Un supplément n’est plus disponible.');return e;});
-     const unit=s.cents+extras.reduce((n,e)=>n+e.cents,0); units+=x.qty;subtotal+=unit*x.qty;
-     return {size:x.size,format:s.label,quantity:s.quantity,flavors,extras:extras.map(e=>e.label),qty:x.qty,unitCents:unit};
+     const unit=s.cents+extras.reduce((n,e)=>n+e.cents,0); units+=x.qty;totalMl+=x.qty*s.netMl;subtotal+=unit*x.qty;
+     return {size:x.size,format:s.label,quantity:s.quantity,netMl:s.netMl,flavors,extras:extras.map(e=>e.label),qty:x.qty,unitCents:unit};
    });
    if(units>30)throw problem(400,'Maximum 30 pots par commande.');
-   return {lines,subtotal,units};
+   return {lines,subtotal,totalMl};
  }
  function save(input){
    if(!config.enabled)throw problem(503,'Les commandes ne sont pas encore ouvertes.');
@@ -44,9 +44,9 @@ export function createOrders(dbFile, config, clock=()=>new Date()){
      if(!['pickup','delivery'].includes(method)||method==='delivery'&&!config.delivery)throw problem(400,'Mode de retrait ou de livraison indisponible.');
      const slot=saleSlots().find(s=>s.id===input.slot&&s.method===method);
      if(!slot)throw problem(409,'Ce créneau n’est plus disponible. Choisis-en un autre.');
-     const {lines,subtotal,units}=itemsValue(input.items);
+     const {lines,subtotal,totalMl}=itemsValue(input.items);
      const left=remaining(slot);
-     if(left!==null&&units>left)throw problem(409,'Il reste '+left+' pot(s) sur cette tournée. Ajuste le panier ou choisis un autre samedi.');
+     if(left!==null&&totalMl>left)throw problem(409,'Il reste '+(left/1000).toLocaleString('fr-BE')+' L sur cette tournée. Ajuste le panier ou choisis un autre samedi.');
      const name=config.demo?'Client Test':tidy(input.customer?.name,100), email=config.demo?'client@example.test':tidy(input.customer?.email,180).toLowerCase(),phone=config.demo?(method==='delivery'?'0400000000':''):tidy(input.customer?.phone,30);
      if(name.length<2||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||(!config.demo&&!input.accepted))throw problem(400,'Vérifie ton nom, ton e-mail et l’acceptation des conditions.');
      let address=null;

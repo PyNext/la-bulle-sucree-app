@@ -11,23 +11,26 @@
   },
   "delivery": null,
   "sizes": {
-    "petit": {
-      "label": "Petit pot",
+    "500ml": {
+      "label": "500 ml",
       "cents": null,
       "maxFlavors": 1,
-      "quantity": ""
+      "quantity": "500 ml",
+      "netMl": 500
     },
-    "moyen": {
-      "label": "Moyen",
+    "1l": {
+      "label": "1 L",
       "cents": null,
       "maxFlavors": 2,
-      "quantity": ""
+      "quantity": "1 L",
+      "netMl": 1000
     },
-    "grand": {
-      "label": "Grand",
+    "6l": {
+      "label": "6 L",
       "cents": null,
-      "maxFlavors": 3,
-      "quantity": ""
+      "maxFlavors": 2,
+      "quantity": "6 L",
+      "netMl": 6000
     }
   },
   "flavors": {

@@ -144,7 +144,7 @@ const POS: Pos[] = [
   { x: 351, y: 248, w: 39, rot: -19, front: true, dur: 5.0, delay: -2.3 },
 ];
 
-const OPT_FORMAT = ["Petit pot", "Moyen", "Grand"];
+const OPT_FORMAT = ["500 ml", "1 L", "6 L"];
 const OPT_PARFUMS = ["1", "2", "3"];
 const OPT_SUPP = ["Chantilly", "Coulis", "Éclats"];
 const FILTERS = ["Tous", "Biscuités", "Noix", "Gourmands", "Chocolat"];
@@ -576,7 +576,7 @@ export default function App() {
     setItems(rows=>known?rows.map(l=>itemKey(l)===key?{...l,qty:l.qty+1}:l):[...rows,entry]);setShopMessage('Pot ajouté au panier.');return true;
   };
   const addToCart=()=>{if(canAdd&&insert(current)){setAdded(true);window.setTimeout(()=>setAdded(false),1600);}};
-  const addCard=(id:string)=>{if(catalog?.enabled&&catalog.flavors[id]&&insert({size:'petit',flavors:[id],extras:[],qty:1})){setCardAdded(id);window.setTimeout(()=>setCardAdded(''),1400);}};
+  const addCard=(id:string)=>{if(catalog?.enabled&&catalog.flavors[id]&&insert({size:formatKeys[0],flavors:[id],extras:[],qty:1})){setCardAdded(id);window.setTimeout(()=>setCardAdded(''),1400);}};
   const openMenu = () => {
     const r = rootRef.current;
     setMenuTop(r ? Math.max(0, -r.getBoundingClientRect().top) : 0);
@@ -702,7 +702,7 @@ export default function App() {
               <div className="bs-ptitle tr" style={{ color: ink }}>Compose ta glace</div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Format</div>
-                {pills(OPT_FORMAT.map((v,i)=>catalog?.sizes[formatKeys[i]]?.label??v), (i) => i === fmt, i=>{setFmt(i);setParf(0);setSelectedMix([]);})}
+                {pills(OPT_FORMAT.map((v,i)=>catalog?.sizes[formatKeys[i]]?v+" · "+euros(catalog.sizes[formatKeys[i]].cents):v), (i) => i === fmt, i=>{setFmt(i);setParf(0);setSelectedMix([]);})}
               </div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Parfums</div>
@@ -751,7 +751,7 @@ export default function App() {
                 <div className="bs-cn">{s.name}</div>
                 <div className="bs-cd">{s.card.desc}</div>
                 <div className="bs-cf">
-                  <span className="bs-px">{catalog?.flavors[s.id]?euros(catalog.sizes.petit.cents):"Non disponible"}</span>
+                  <span className="bs-px">{catalog?.flavors[s.id]?euros(catalog.sizes[formatKeys[0]].cents):"Non disponible"}</span>
                   <button className={"bs-cadd" + (cardAdded === s.id ? " ok" : "")} disabled={!catalog?.enabled||!catalog.flavors[s.id]} onClick={() => addCard(s.id)}>{cardAdded === s.id ? "AJOUTÉ ✓" : "AJOUTER +"}</button>
                 </div>
               </div>
