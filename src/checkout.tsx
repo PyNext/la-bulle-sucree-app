@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {demoConfig,coversPostcode,formatKeys} from "../shop/config.mjs";
 export type Item={size:string;flavors:string[];extras:string[];qty:number};
 type Product={label:string,cents?:number,ingredients:string|null,allergens:string[]|null,details:string|null};
-export type Catalog={staticPreview?:boolean,demo:boolean,enabled:boolean,seller:{name:string,pickupAddress:string,email:string,legal:string,privacy:string,terms:string},delivery:null|{postcodes:string[],cents:number,radiusKm:number},sizes:Record<string,{cents:number,label:string,quantity:string,netMl:number,maxFlavors:number}>,flavors:Record<string,Product>,extras:Record<string,Product>,slots:{id:string,method:string,date:string,from:string,to:string,orderBy?:string,remainingMl?:number|null}[]};
+export type Catalog={staticPreview?:boolean,demo:boolean,enabled:boolean,seller:{name:string,pickupAddress:string,email:string,legal:string,privacy:string,terms:string},delivery:null|{postcodes:string[],cents:number,minimumCents:number,radiusKm:number},sizes:Record<string,{cents:number,label:string,quantity:string,netMl:number,maxFlavors:number}>,flavors:Record<string,Product>,extras:Record<string,Product>,slots:{id:string,method:string,date:string,from:string,to:string,orderBy?:string,remainingMl?:number|null}[]};
 export {formatKeys};
 export const extraKeys=['chantilly','coulis','eclats'];
 export const euros=(n:number)=>new Intl.NumberFormat('fr-BE',{style:'currency',currency:'EUR'}).format(n/100);
@@ -24,13 +24,14 @@ export function Checkout({open,onClose,items,setItems,catalog,refresh}:{open:boo
  const fee=method==='delivery'?(c?.delivery?.cents??0):0,total=(c?items.reduce((a,l)=>a+unit(c,l)*l.qty,0):0)+fee;
  const available=c?.slots.filter(x=>x.method===method)??[];
  const chosen=available.find(x=>x.id===slot), isDelivery=method==='delivery';
+ const missingMinimum=isDelivery?Math.max(0,(c?.delivery?.minimumCents??0)-items.reduce((n,l)=>n+l.qty*(c?.sizes[l.size]?.cents??0),0)):0;
  const inZone=!isDelivery||coversPostcode(c?.delivery,postcode);
  const notEnough=chosen?.remainingMl!=null&&items.reduce((n,l)=>n+l.qty*(c?.sizes[l.size]?.netMl??0),0)>chosen.remainingMl;
  const day=(date:string)=>new Intl.DateTimeFormat('fr-BE',{dateStyle:'full',timeZone:'UTC'}).format(new Date(date+'T12:00Z'));
  const invalid=!!c&&items.some(i=>!c.sizes[i.size]||i.flavors.length>c.sizes[i.size].maxFlavors||i.flavors.some(id=>!c.flavors[id])||i.extras.some(id=>!c.extras[id]));
  const step=(index:number,delta:number)=>setItems(list=>list.map((i,n)=>n===index?{...i,qty:Math.min(12,i.qty+delta)}:i).filter(i=>i.qty>0));
  async function submit(e:any){
-   e.preventDefault();if(!c||pending.current||invalid||!chosen||!inZone||notEnough)return;
+   e.preventDefault();if(!c||pending.current||invalid||!chosen||!inZone||missingMinimum>0||notEnough)return;
    setError('');
    const f=new FormData(e.currentTarget);
    const payload={items,method,slot,expectedTotal:total,customer:c.demo?{name:'Client Test',email:'client@example.test',phone:method==='delivery'?'0400000000':''}:{name:f.get('name'),email:f.get('email'),phone:f.get('phone')},address:method==='delivery'?{street:c.demo?'12, rue Fictive':f.get('street'),postcode:postcode.trim(),city:c.demo?'Commune de test':f.get('city')}:null,accepted:f.get('accepted')==='on'};
@@ -61,8 +62,9 @@ export function Checkout({open,onClose,items,setItems,catalog,refresh}:{open:boo
        <legend>Comment recevoir ta commande ?</legend>
        <div className="shop-choice">{c.slots.some(s=>s.method==='pickup')&&<label><input type="radio" name="method" checked={method==='pickup'} onChange={()=>{setMethod('pickup');setSlot('');}}/> Retrait</label>}{c.delivery&&<label><input type="radio" name="method" checked={method==='delivery'} onChange={()=>{setMethod('delivery');setSlot('');}}/> Livraison le samedi</label>}</div>
        {method==='pickup'&&<small>{c.seller.pickupAddress}</small>}
-       {isDelivery&&<><p>Une seule tournée le samedi, dans une zone d’environ {c.delivery?.radiusKm} km. {c.demo?'Zone, horaires et tarif fictifs.':'Adresse exacte à confirmer par la boutique.'}</p>
+       {isDelivery&&<><p>Une seule tournée le samedi, dans une zone d’environ {c.delivery?.radiusKm} km. {c.demo?'Zone et horaires de test.':'Adresse exacte à confirmer par la boutique.'}</p>
          {c.demo?<label>Adresse de test<select required name="postcode" value={postcode} onChange={e=>setPostcode(e.target.value)}><option value="">Choisir un exemple</option><option value="0001">Adresse fictive dans la zone</option><option value="0002">Adresse fictive hors zone</option></select></label>:<label>Code postal<input name="postcode" inputMode="numeric" pattern="[0-9]{4}" autoComplete="postal-code" required value={postcode} onChange={e=>setPostcode(e.target.value)}/></label>}
+         {!!c.delivery?.minimumCents&&<p>Minimum de glaces : {euros(c.delivery.minimumCents)} (hors suppléments et livraison).{missingMinimum>0&&<strong> Il manque {euros(missingMinimum)}.</strong>}</p>}
          {postcode.length===4&&!inZone&&<p role="status">Cette adresse est hors de la zone de livraison.</p>}
        </>}
        <label>{isDelivery?'Tournée':'Créneau'}<select required value={slot} onChange={e=>setSlot(e.target.value)}><option value="">Choisir un créneau</option>{available.map(s=><option key={s.id} value={s.id}>{day(s.date)} · {s.from}–{s.to}</option>)}</select></label>
@@ -75,7 +77,7 @@ export function Checkout({open,onClose,items,setItems,catalog,refresh}:{open:boo
        {!c.demo&&<><details><summary>Conditions et vendeur</summary><p>{c.seller.name} · {c.seller.legal} · {c.seller.email}</p><p>{c.seller.terms}</p></details><details><summary>Confidentialité</summary><p>{c.seller.privacy}</p></details><label className="shop-accept"><input required type="checkbox" name="accepted"/> J’accepte les conditions de vente.</label></>}
        {isDelivery&&<p>Livraison{c.demo?' (tarif de test)':''} : {fee?euros(fee):'offerte'}</p>}<p className="shop-total"><strong>Total TTC</strong><strong>{euros(total)}</strong></p><p>Paiement à la remise. Aucun paiement en ligne.</p>
        {error&&<p className="shop-error" role="alert">{error}</p>}
-       <button className="shop-submit" disabled={busy||invalid||!chosen||!inZone||notEnough||!c.enabled}>{busy?'Envoi…':c.demo?(c.staticPreview?'Simuler la commande':'Faire une commande de test'):'Commander avec obligation de paiement'}</button>
+       <button className="shop-submit" disabled={busy||invalid||!chosen||!inZone||missingMinimum>0||notEnough||!c.enabled}>{busy?'Envoi…':c.demo?(c.staticPreview?'Simuler la commande':'Faire une commande de test'):'Commander avec obligation de paiement'}</button>
      </fieldset>
    </form>}
    </>}

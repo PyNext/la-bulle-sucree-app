@@ -40,13 +40,13 @@ test('restrictions format, parfum inactif et doublon',()=>run((s,c)=>{
  assert.throws(()=>s.save({...p,items:[{...i,flavors:['__proto__']}]}),{status:409});
  c.flavors.oreo.active=false;assert.throws(()=>s.save(p),{status:409});
 }));
-const deliveryPayload=c=>({...payload(c),method:'delivery',slot:c.slots.find(s=>s.method==='delivery').id,expectedTotal:3800,address:{street:'Rue fictive 12',postcode:'0001',city:'Ville test'}});
+const deliveryPayload=c=>({...payload(c),method:'delivery',slot:c.slots.find(s=>s.method==='delivery').id,expectedTotal:4040,address:{street:'Rue fictive 12',postcode:'0001',city:'Ville test'}});
 test('tournée du samedi : zone, prix et données fictives',()=>run((s,c)=>{
  const p=deliveryPayload(c);
  assert.throws(()=>s.save({...p,address:{...p.address,postcode:'0002'}}),{status:400});
  assert.throws(()=>s.save({...p,expectedTotal:3350}),{status:409});
  const saved=s.save({...p,customer:{name:'À ne pas conserver',email:'private@example.test'},address:{...p.address,street:'À ne pas conserver'}});
- assert.equal(saved.totalCents,3800);assert.equal(saved.method,'delivery');
+ assert.equal(saved.totalCents,4040);assert.equal(saved.method,'delivery');
  assert.equal(s.list()[0].data.customer.email,'client@example.test');
  assert.equal(s.list()[0].data.address.street,'12, rue Fictive');
  c.delivery=null;assert.throws(()=>s.save({...p,key:randomUUID()}),{status:400});
@@ -108,12 +108,21 @@ test('HTTP : achat, accès responsable protégé, origine étrangère rejetée',
 });
 
 test('prix des trois formats et quota de 6 L décompté en volume',()=>run((s,c)=>{
+ c.delivery.minimumCents=0; // Teste uniquement les trois prix et le quota de volume.
  const p=deliveryPayload(c);
- for(const [size,expectedTotal] of [['500ml',1250],['1l',2050],['6l',10050]]){
+ for(const [size,expectedTotal] of [['500ml',1490],['1l',2290],['6l',10290]]){
    const order={...p,key:randomUUID(),expectedTotal,items:[{size,flavors:['caramel'],extras:[],qty:1}]};
    assert.equal(s.save(order).totalCents,expectedTotal);
  }
  assert.equal(s.catalog().slots.find(x=>x.id===p.slot).remainingMl,4500);
- assert.throws(()=>s.save({...p,expectedTotal:10050,items:[{size:'6l',flavors:['caramel'],extras:[],qty:1}]}),{status:409,message:/reste 4,5 L/});
+ assert.throws(()=>s.save({...p,expectedTotal:10290,items:[{size:'6l',flavors:['caramel'],extras:[],qty:1}]}),{status:409,message:/reste 4,5 L/});
  assert.throws(()=>s.save({...p,items:[{size:'petit',flavors:['caramel'],extras:[],qty:1}]}),{status:400});
+}));
+
+test('forfait 6,90 € et minimum 24 € de glaces hors suppléments, sans minimum au retrait',()=>run((s,c)=>{
+ const p=deliveryPayload(c),row={size:'500ml',flavors:['caramel'],extras:['coulis'],qty:2};
+ assert.throws(()=>s.save({...p,items:[row],expectedTotal:2440}),{status:400,message:/Minimum de glaces/});
+ const edge={size:'500ml',flavors:['caramel'],extras:[],qty:3};
+ assert.equal(s.save({...p,items:[edge],expectedTotal:3090}).totalCents,3090);
+ assert.equal(s.save({...payload(c),items:[{...edge,qty:1}],expectedTotal:800}).totalCents,800);
 }));

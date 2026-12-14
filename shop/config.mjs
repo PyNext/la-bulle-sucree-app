@@ -32,7 +32,7 @@ export function demoConfig(now=new Date()){
    const date=ymd(saturday),slot={id:date+'-tournee',date,from:'14:00',to:'18:00',orderBy:ymd(friday)+' 18:00',method:'delivery',capacity:8,volumeCapacityMl:12000};
    if(slotOpenUntil(slot)>localMinute(now))slots.push(slot);
  }
- return {demo:true,enabled:true,seller:{name:'La Bulle sucrée (démo)',pickupAddress:'Lieu de retrait fictif',email:'',legal:'',privacy:'',terms:''},delivery:{postcodes:['0001'],cents:450,radiusKm:20},
+ return {demo:true,enabled:true,seller:{name:'La Bulle sucrée (démo)',pickupAddress:'Lieu de retrait fictif',email:'',legal:'',privacy:'',terms:''},delivery:{postcodes:['0001'],cents:690,minimumCents:2400,radiusKm:20},
  sizes:structuredClone(formats),
  flavors:Object.fromEntries(Object.entries(names).map(([id,label])=>[id,{label,active:true,ingredients:null,allergens:null,details:null}])),
  extras:Object.fromEntries(Object.entries(keyNames).map(([id,label])=>[id,{label,cents:75,active:true,ingredients:null,allergens:null,details:null}])),slots};
@@ -61,7 +61,7 @@ export function validateLive(c,env){
      if(typeof s.orderBy!=='string'||!calendarDate(s.orderBy.slice(0,10))||!/^ ([01]\d|2[0-3]):[0-5]\d$/.test(s.orderBy.slice(10))||s.orderBy>=s.date+' '+s.from)missing.push('heure limite avant la tournée');
    }
  }
- if(c.delivery&&(!Array.isArray(c.delivery.postcodes)||!c.delivery.postcodes.length||c.delivery.postcodes.some(x=>!(/^[1-9]\d{3}$/.test(x)))||!price(c.delivery.cents)||!Number.isFinite(c.delivery.radiusKm)||c.delivery.radiusKm<=0||c.delivery.radiusKm>50||!deliveryDays.size||c.delivery.zoneReviewed!==true))missing.push('zone de livraison');
+ if(c.delivery&&(!Array.isArray(c.delivery.postcodes)||!c.delivery.postcodes.length||c.delivery.postcodes.some(x=>!(/^[1-9]\d{3}$/.test(x)))||!price(c.delivery.cents)||!price(c.delivery.minimumCents)||!Number.isFinite(c.delivery.radiusKm)||c.delivery.radiusKm<=0||c.delivery.radiusKm>50||!deliveryDays.size||c.delivery.zoneReviewed!==true))missing.push('zone de livraison');
  if(c.delivery&&c.delivery.coldChainReviewed!==true)missing.push('chaîne du froid validée');
  if(missing.length)throw Error('Ouverture refusée : '+missing.join(', '));
  return c;

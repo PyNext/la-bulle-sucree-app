@@ -13,23 +13,23 @@ export function createOrders(dbFile, config, clock=()=>new Date()){
  const saleSlots=()=>{const now=localMinute(clock());return config.slots.filter(s=>slotOpenUntil(s)>now&&(s.method==='pickup'||config.delivery)&&taken.get(s.id).n<s.capacity&&remaining(s)!==0);};
  const publicSlot=({capacity,volumeCapacityMl,...s})=>s;
  function catalog(){
-   return {demo:config.demo,enabled:config.enabled,seller:config.seller,delivery:config.delivery?{postcodes:config.delivery.postcodes,cents:config.delivery.cents,radiusKm:config.delivery.radiusKm}:null,sizes:config.sizes,
+   return {demo:config.demo,enabled:config.enabled,seller:config.seller,delivery:config.delivery?{postcodes:config.delivery.postcodes,cents:config.delivery.cents,minimumCents:config.delivery.minimumCents,radiusKm:config.delivery.radiusKm}:null,sizes:config.sizes,
      flavors:Object.fromEntries(Object.entries(config.flavors).filter(([,v])=>v.active===true)),extras:Object.fromEntries(Object.entries(config.extras).filter(([,v])=>v.active===true)),
      slots:saleSlots().map(s=>({...publicSlot(s),remainingMl:remaining(s)}))};
  }
  function itemsValue(items){
    if(!Array.isArray(items)||!items.length||items.length>20)throw problem(400,'Ajoute entre 1 et 20 lignes à ton panier.');
-   let units=0,totalMl=0,subtotal=0;
+   let units=0,totalMl=0,subtotal=0,iceSubtotal=0;
    const lines=items.map(x=>{
      const s=own(config.sizes,x?.size);
      if(!s||!Array.isArray(x?.flavors)||!x.flavors.length||x.flavors.length>s.maxFlavors||new Set(x.flavors).size!==x.flavors.length||!Array.isArray(x.extras)||x.extras.length>3||new Set(x.extras).size!==x.extras.length||!Number.isInteger(x.qty)||x.qty<1||x.qty>12)throw problem(400,'Une ligne du panier n’est plus valide.');
      const flavors=x.flavors.map(id=>{const p=own(config.flavors,id);if(p?.active!==true)throw problem(409,'Un parfum du panier n’est plus disponible.');return p.label;});
      const extras=x.extras.map(id=>{const e=own(config.extras,id);if(e?.active!==true)throw problem(409,'Un supplément n’est plus disponible.');return e;});
-     const unit=s.cents+extras.reduce((n,e)=>n+e.cents,0); units+=x.qty;totalMl+=x.qty*s.netMl;subtotal+=unit*x.qty;
+     const unit=s.cents+extras.reduce((n,e)=>n+e.cents,0); units+=x.qty;totalMl+=x.qty*s.netMl;iceSubtotal+=x.qty*s.cents;subtotal+=unit*x.qty;
      return {size:x.size,format:s.label,quantity:s.quantity,netMl:s.netMl,flavors,extras:extras.map(e=>e.label),qty:x.qty,unitCents:unit};
    });
    if(units>30)throw problem(400,'Maximum 30 pots par commande.');
-   return {lines,subtotal,totalMl};
+   return {lines,subtotal,totalMl,iceSubtotal};
  }
  function save(input){
    if(!config.enabled)throw problem(503,'Les commandes ne sont pas encore ouvertes.');
@@ -44,13 +44,15 @@ export function createOrders(dbFile, config, clock=()=>new Date()){
      if(!['pickup','delivery'].includes(method)||method==='delivery'&&!config.delivery)throw problem(400,'Mode de retrait ou de livraison indisponible.');
      const slot=saleSlots().find(s=>s.id===input.slot&&s.method===method);
      if(!slot)throw problem(409,'Ce créneau n’est plus disponible. Choisis-en un autre.');
-     const {lines,subtotal,totalMl}=itemsValue(input.items);
+     const {lines,subtotal,totalMl,iceSubtotal}=itemsValue(input.items);
      const left=remaining(slot);
      if(left!==null&&totalMl>left)throw problem(409,'Il reste '+(left/1000).toLocaleString('fr-BE')+' L sur cette tournée. Ajuste le panier ou choisis un autre samedi.');
      const name=config.demo?'Client Test':tidy(input.customer?.name,100), email=config.demo?'client@example.test':tidy(input.customer?.email,180).toLowerCase(),phone=config.demo?(method==='delivery'?'0400000000':''):tidy(input.customer?.phone,30);
      if(name.length<2||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||(!config.demo&&!input.accepted))throw problem(400,'Vérifie ton nom, ton e-mail et l’acceptation des conditions.');
      let address=null;
      if(method==='delivery'){
+       const min=config.delivery.minimumCents??0;
+       if(iceSubtotal<min)throw problem(400,'Minimum de glaces pour la livraison : '+new Intl.NumberFormat('fr-BE',{style:'currency',currency:'EUR'}).format(min/100)+'.');
        address={street:tidy(input.address?.street,150),postcode:tidy(input.address?.postcode,10),city:tidy(input.address?.city,100)};
        if(!coversPostcode(config.delivery,address.postcode))throw problem(400,'Ce code postal n’est pas dans la zone de livraison.');
        if(config.demo)address={street:'12, rue Fictive',postcode:address.postcode,city:'Commune de test'};
