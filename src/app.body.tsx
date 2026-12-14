@@ -625,7 +625,10 @@ export default function App() {
     );
   };
 
-  const flavorScene=(s:Slide,side:number)=>(
+  const flavorScene=(s:Slide,side:number)=>{
+    const clearOreo=s.id==="oreo"&&size==="1l";
+    const cup=clearOreo?{img:"cup-oreo-1l",w:194,h:242}:s.cup;
+    return (
     <article key={s.id} className="bs-scene" data-side={side} aria-hidden={side!==0} style={{"--bs-slot":side,color:s.ink} as CSSProperties}>
       <div className="bs-vig"/>
       {s.id==="oreo"&&<div className="bs-grain"/>}
@@ -637,8 +640,8 @@ export default function App() {
           {POS.map((p,i)=>p.front?null:ingNode(s,p,i))}
           <div className="bs-abs">
             <div className="bs-shadow"/>
-            <div className="bs-cupbox" style={{width:"calc(var(--u)*"+s.cup.w+")",height:"calc(var(--u)*"+s.cup.h+")",marginLeft:"calc(var(--u)*"+(-s.cup.w/2)+")"}}>
-              <CupPhoto className="bs-cup" id={s.id} asset={s.cup.img} alt={s.title}/>
+            <div className="bs-cupbox" style={{width:"calc(var(--u)*"+cup.w+")",height:"calc(var(--u)*"+cup.h+")",marginLeft:"calc(var(--u)*"+(-cup.w/2)+")"}}>
+              <CupPhoto className={clearOreo?"bs-cup bs-cup-clear":"bs-cup"} id={s.id} asset={cup.img} alt={clearOreo?s.title+" · pot transparent 1 L":s.title}/>
             </div>
           </div>
           {POS.map((p,i)=>p.front?ingNode(s,p,i):null)}
@@ -646,7 +649,8 @@ export default function App() {
         <p className="bs-desc">{s.desc}</p>
       </div>
     </article>
-  );
+    );
+  };
 
   return (
     <div className="bs-wrap">
