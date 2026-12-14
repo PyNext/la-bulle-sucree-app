@@ -6,7 +6,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {demoConfig,validateLive} from './config.mjs';
 import {createOrders,problem} from './orders.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',json:'application/manifest+json',svg:'image/svg+xml',png:'image/png'};
+const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',json:'application/manifest+json',svg:'image/svg+xml',png:'image/png',webp:'image/webp'};
 export function app({env=process.env,clock=()=>new Date()}={}){
  const demo=env.SHOP_MODE!=='live';
  const config=demo?demoConfig(clock()):validateLive(JSON.parse(fs.readFileSync(env.SHOP_CONFIG??resolve(root,'shop-config.json'),'utf8')),env);
@@ -14,6 +14,7 @@ export function app({env=process.env,clock=()=>new Date()}={}){
  if(dbPath!==':memory:')fs.mkdirSync(dirname(dbPath),{recursive:true,mode:0o700});
  const orders=createOrders(dbPath,config,clock);
  const routes={'/':'index.html','/manifest.webmanifest':'public/manifest.json','/sw.js':'public/sw.js','/offline.html':'public/offline.html','/icon.svg':'public/icon.svg','/icon-192.png':'public/icon-192.png','/icon-512.png':'public/icon-512.png','/responsable':'public/admin.html','/admin.js':'public/admin.js'};
+ for(const asset of fs.readdirSync(resolve(root,'assets')))if(/^[a-z0-9-]+[.]webp$/.test(asset))routes['/assets/'+asset]='assets/'+asset;
  const inline=fs.readFileSync(resolve(root,'index.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1]??'';
  const hash=createHash('sha256').update(inline).digest('base64');
  const buckets=new Map();

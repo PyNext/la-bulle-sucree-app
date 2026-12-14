@@ -4,7 +4,7 @@ Version de travail issue de `PyNext/la-bulle-sucree-app` (base `ceb6c91`). L'app
 
 ## Essayer la démo GitHub
 
-[Ouvrir la boutique mobile](https://pynext.github.io/la-bulle-sucree-app/). Tu peux aussi télécharger et ouvrir `index.html`. Dans ces deux cas, la commande est entièrement simulée dans le navigateur, sans coordonnées, serveur, e-mail ou paiement. Le tableau responsable n’est pas accessible dans la démo statique. Pour tester une commande réellement enregistrée dans SQLite (données d’essai seulement), suis les étapes ci-dessous.
+[Ouvrir la boutique mobile](https://pynext.github.io/la-bulle-sucree-app/). Tu peux aussi télécharger tout le dépôt, puis ouvrir `index.html` à côté du dossier `assets`. Dans ces deux cas, la commande est entièrement simulée dans le navigateur, sans coordonnées, serveur, e-mail ou paiement. Le tableau responsable n’est pas accessible dans la démo statique. Pour tester une commande réellement enregistrée dans SQLite (données d’essai seulement), suis les étapes ci-dessous.
 
 ## Tester sans envoyer de vraie commande
 
@@ -14,7 +14,7 @@ Prérequis : Node.js 22.13+ (Node.js 24 recommandé). Aucun compte ni dépendanc
 npm start
 ```
 
-Ouvre **http://127.0.0.1:4173/**. En mode essai, les horaires et coordonnées sont fictifs. Les formats 500 ml, 1 L et 6 L affichent 8 €, 16 € et 96 €, hors livraison. Forfait de la démo : 6,90 €, minimum de 24 € de glaces hors suppléments. L'essai ne collecte pas de vraies coordonnées et n'envoie ni e-mail ni paiement. Le panier est gardé sur l'appareil ; la commande d'essai va dans une base SQLite locale séparée.
+Ouvre **http://127.0.0.1:4173/**. En mode essai, les horaires et coordonnées sont fictifs. Les formats 500 ml, 1 L et 6 L affichent 8 €, 16 € et 96 €, hors livraison. Tous les pots sont transparents ; le format 6 L contient deux pots de 3 L, avec un ou deux parfums. Forfait de la démo : 6,90 €, minimum de 24 € de glaces hors suppléments. L'essai ne collecte pas de vraies coordonnées et n'envoie ni e-mail ni paiement. Le panier est gardé sur l'appareil ; la commande d'essai va dans une base SQLite locale séparée.
 
 Pour voir la réception et changer le statut, arrêter le serveur et redémarrer avec un code responsable local :
 

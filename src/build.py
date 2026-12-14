@@ -5,7 +5,8 @@ W=ROOT
 def b64(p): return base64.b64encode(open(p,'rb').read()).decode()
 img={}
 for f in sorted(glob.glob(W+'/assets/*.webp')):
-    img[os.path.basename(f)[:-5]]='data:image/webp;base64,'+b64(f)
+    if os.path.basename(f).startswith('pack-'): continue  # Lazy-loaded size photography.
+    img[os.path.basename(f)[:-5]]='./assets/'+os.path.basename(f)
 fd=SRC+'/fonts/'
 def ff(fam,w,f): return "@font-face{font-family:'%s';font-weight:%s;font-style:normal;font-display:swap;src:url(data:font/woff2;base64,%s) format('woff2');}"%(fam,w,b64(fd+f))
 font_css=ff('Caprasimo',400,'caprasimo.woff2')+ff('Poppins',400,'poppins400.woff2')+ff('Poppins',600,'poppins600.woff2')+ff('Poppins',700,'poppins600.woff2')+ff('Playfair Display',400,'playfair.woff2')

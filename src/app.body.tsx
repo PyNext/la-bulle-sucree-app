@@ -2,7 +2,8 @@ import {flushSync} from "react-dom";
 import {lockAxis,slideDirection,dragProgress,wrapIndex,windowFor,glideStep,glideDuration,glazeBox,glazePath,glazePreview,glazeTravel,ingredientPose} from "./swipe.mjs";
 import {Checkout,FoodInfo,fetchCatalog,formatKeys,extraKeys,euros,itemKey,unit} from "./checkout";
 import type {Catalog,Item} from "./checkout";
-import {printPath,tagPath} from "./cupMark";
+import {useId} from "react";
+import {packPhoto,packContents,packWords,packText} from "./packaging.mjs";
 
 // ============================================================================
 // La Bulle sucrée — prototype d'app mobile. Phone-first, ~390px.
@@ -29,14 +30,19 @@ type Slide = {
   card: Card;
 };
 
-function CupPhoto({id,asset,alt,className}:{id:string,asset:string,alt:string,className:string}){
- const vanilla=id==='vanille',w=448,h=vanilla?595:570;
- if(id==='oreo')return <img className={className} src={IMG[asset]} alt={alt} draggable={false}/>;
- const y=vanilla?353:339;
- return <svg className={className} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={alt} style={{pointerEvents:'none'}}>
-   <image href={IMG[asset]} width={w} height={h}/>
-   <svg x="63" y={y} width="322" height="77" viewBox="0 0 335 80"><path d={printPath} fill="#29170e" opacity=".96"/></svg>
-   <svg x="95" y={y+75} width="258" height="33" viewBox="0 0 263 34"><path d={tagPath} fill="#2c1a0f" opacity=".95"/></svg>
+function PackPhoto({id,format,className}:{id:string,format:string,className:string}){
+ const clip=useId(), p=packPhoto(id,format), [w,h]=p.dimension;
+ const [name,variant]=packWords[id];
+ const [x,y,sx,sy]=p.letter??[0,0,1,1];
+ return <svg className={className} viewBox={p.view.join(' ')} role="img" aria-label={name+" "+variant+" · pot transparent "+packText[format]} data-pack-format={format}>
+   {p.outline&&<defs><clipPath id={clip}><path d={p.outline} transform={p.outlineTransform}/></clipPath></defs>}
+   <image href={id==='oreo'&&format==='1l'?IMG['cup-oreo-1l']:'./assets/'+p.image} width={w} height={h} preserveAspectRatio="none" clipPath={p.outline?'url(#'+clip+')':undefined}/>
+   {p.letter&&<g transform={`translate(${x} ${y}) scale(${sx} ${sy})`} fill="#381c0d" fontFamily="Caprasimo, Georgia, serif" textAnchor="middle">
+     <text y="-21" fontSize="18">La Bulle</text><text y="-6" fontSize="18">sucrée</text>
+     <text y="3" fontSize="4.3" letterSpacing="0.8" fontFamily="Poppins, sans-serif">GLACES ARTISANALES</text>
+     <text y="16" fontSize="12">{name}</text><text y="27" fontSize="10">{variant}</text>
+     <text y="36" fontSize="6.8">{packText[format]}</text>
+   </g>}
  </svg>;
 }
 function cyc(keys: string[]): string[] {
@@ -626,8 +632,8 @@ export default function App() {
   };
 
   const flavorScene=(s:Slide,side:number)=>{
-    const clearOreo=s.id==="oreo"&&size==="1l";
-    const cup=clearOreo?{img:"cup-oreo-1l",w:194,h:242}:s.cup;
+    const packs=packContents(size,s.id,side===0?mix[0]:undefined);
+    const cup=size==="6l"?{w:312,h:174}:size==="1l"?{w:194,h:242}:{w:163,h:180};
     return (
     <article key={s.id} className="bs-scene" data-side={side} aria-hidden={side!==0} style={{"--bs-slot":side,color:s.ink} as CSSProperties}>
       <div className="bs-vig"/>
@@ -640,8 +646,8 @@ export default function App() {
           {POS.map((p,i)=>p.front?null:ingNode(s,p,i))}
           <div className="bs-abs">
             <div className="bs-shadow"/>
-            <div className="bs-cupbox" style={{width:"calc(var(--u)*"+cup.w+")",height:"calc(var(--u)*"+cup.h+")",marginLeft:"calc(var(--u)*"+(-cup.w/2)+")"}}>
-              <CupPhoto className={clearOreo?"bs-cup bs-cup-clear":"bs-cup"} id={s.id} asset={cup.img} alt={clearOreo?s.title+" · pot transparent 1 L":s.title}/>
+            <div className={"bs-cupbox"+(packs.length===2?" bs-cup-pair":"")} style={{width:"calc(var(--u)*"+cup.w+")",height:"calc(var(--u)*"+cup.h+")",marginLeft:"calc(var(--u)*"+(-cup.w/2)+")"}}>
+              {packs.map((pack,i)=><PackPhoto key={i} className="bs-cup" id={pack.id} format={pack.format}/>)}
             </div>
           </div>
           {POS.map((p,i)=>p.front?ingNode(s,p,i):null)}
@@ -707,6 +713,7 @@ export default function App() {
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Format</div>
                 {pills(OPT_FORMAT.map((v,i)=>catalog?.sizes[formatKeys[i]]?v+" · "+euros(catalog.sizes[formatKeys[i]].cents):v), (i) => i === fmt, i=>{setFmt(i);setParf(0);setSelectedMix([]);})}
+                {size==="6l"&&<p className="bs-pack-note" style={{color:ink}}>6 L = 2 pots transparents de 3 L</p>}
               </div>
               <div className="bs-grp">
                 <div className="bs-gl tr" style={{ color: ink }}>Parfums</div>
@@ -750,7 +757,7 @@ export default function App() {
                 <div className="bs-cimg">
                   <img className="bs-cb" src={IMG[s.card.bits[0]]} alt="" style={{ left: "6%", top: "10%", animation: LEV[i % 4] + " " + (3.4 + (i % 3) * 0.6) + "s ease-in-out " + -i * 0.7 + "s infinite alternate" }} draggable={false} />
                   <img className="bs-cb" src={IMG[s.card.bits[1]]} alt="" style={{ right: "4%", top: "34%", width: "calc(var(--u)*26)", animation: LEV[(i + 2) % 4] + " " + (4 + (i % 3) * 0.5) + "s ease-in-out " + -i * 0.4 + "s infinite alternate" }} draggable={false} />
-                  <CupPhoto className="cup" id={s.id} asset={s.cup.img} alt={s.name}/>
+                  <PackPhoto className="cup" id={s.id} format="500ml"/>
                 </div>
                 <div className="bs-cn">{s.name}</div>
                 <div className="bs-cd">{s.card.desc}</div>
