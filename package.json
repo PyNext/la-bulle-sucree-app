@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node shop/server.mjs",
     "test": "node --test",
-    "build": "bash src/build.sh",
-    "dev": "node shop/server.mjs"
+    "build": "node scripts/hostinger-preview.mjs",
+    "dev": "node shop/server.mjs",
+    "build:hostinger": "node scripts/hostinger-preview.mjs",
+    "build:frontend": "bash src/build.sh"
   }
 }

@@ -52,3 +52,7 @@ Référence réglementaire : [vente d'aliments à distance, Commission européen
 ### Déroulement inclus
 
 Catalogue et tarifs calculés côté serveur, création de pots multi-parfums selon le format, panier modifiable, coordonnées et créneau, protection contre l'envoi doublé, capacité de créneau, confirmation à l'écran, suivi responsable et option de livraison locale configurable. Non inclus : paiement en ligne, e-mails, publication dans les stores, inventaire de fabrication par pot, et production réelle non configurée.
+
+## Aperçu statique sur Hostinger
+
+La commande `npm run build` (alias `npm run build:hostinger`) prépare uniquement `dist-hostinger/`. Utiliser le préréglage Other, ce dossier de sortie et aucun fichier d’entrée serveur. Aucune base, API, interface d’administration ou configuration de commande n’est déployée. Le panier reste une simulation et ne transmet ni adresse ni paiement. La compilation de l’interface d’origine se fait toujours avec `npm run build:frontend` (voir les prérequis dans `src/build.sh`).

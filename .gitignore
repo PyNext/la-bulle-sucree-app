@@ -7,3 +7,4 @@ src/package-lock.json
 /shop-config.json
 /.env
 !/src/package-lock.json
+/dist-hostinger/
